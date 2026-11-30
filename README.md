@@ -1,183 +1,239 @@
-# 🚀 Multi-System Integration Dashboard
+<div align="center">
 
-## 📌 Overview
-This project demonstrates a **full-stack data integration system** that connects external APIs with internal databases, applies transformation logic, and provides unified data visibility through an interactive dashboard.
+# Multi-System Integration Dashboard
 
-It simulates real-world enterprise integration workflows similar to platforms like Oracle Integration Cloud (OIC).
+**A full-stack data-integration app that extracts records from an external REST API and CSV files, transforms them, loads them into SQLite, and serves a unified, source-tagged view in a React dashboard.**
 
----
+<br />
 
-## 🏗️ Architecture
+![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![Axios](https://img.shields.io/badge/Axios-5A29E4?style=for-the-badge&logo=axios&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
 
-```
-React Frontend
-      ↓
-FastAPI Backend (Integration Layer)
-      ↓
-External REST API (JSONPlaceholder) + SQLite Database
-      ↓
-Transformation & Merge Logic
-      ↓
-Unified Response → Dashboard UI
-```
+[Overview](#overview) •
+[Features](#features) •
+[Architecture](#architecture) •
+[Getting Started](#getting-started) •
+[API Reference](#api-reference) •
+[Project Structure](#project-structure) •
+[Roadmap](#roadmap)
 
----
-
-## 🔄 Data Flow
-
-1. User triggers **Sync Data** from the frontend  
-2. Backend fetches data from external REST API  
-3. Data is **transformed** (e.g., email → domain extraction)  
-4. Data is inserted or updated into SQLite database  
-5. System fetches:
-   - External API data  
-   - Internal database data  
-6. Data is **merged and tagged**:
-   - `API`
-   - `Database`
-   - `Both`
-7. Unified dataset is returned and displayed in UI  
+</div>
 
 ---
 
-## ⚙️ Tech Stack
+## Overview
 
-- **Frontend:** React.js (Vite)
-- **Backend:** FastAPI (Python)
-- **Database:** SQLite (SQLAlchemy ORM)
-- **API:** REST (JSONPlaceholder)
-- **HTTP Client:** Axios
+Organisations often hold the same entities in several systems: a third-party API, an internal database, and ad-hoc spreadsheets. This project models that problem end to end. A **FastAPI integration layer** pulls user records from an external REST API ([JSONPlaceholder](https://jsonplaceholder.typicode.com/users)) and from uploaded CSV files. It enriches each record and upserts it into a local **SQLite** database. Then it merges the live API data with the stored data into a single dataset. Every record is tagged **`API`**, **`Database`** or **`Both`**, so the dashboard shows exactly where each one comes from.
 
----
+It mirrors the extract → transform → load → reconcile pattern used by enterprise integration platforms such as Oracle Integration Cloud (OIC), on a small, readable scale.
 
-## ✨ Key Features
+## Features
 
-- 🔗 REST API Integration  
-- 🔄 Data Transformation (email domain extraction)  
-- 💾 Data Persistence (SQLite)  
-- 🔁 Trigger-Based Sync (manual sync via UI)  
-- 🔀 Multi-source Data Merge  
-- 🏷️ Source Tagging (API / Database / Both)  
-- 📊 Interactive Dashboard with real-time updates  
-- ⚡ Loading states, error handling, and feedback messages  
-- 🧾 Structured logging and backend reliability  
+- **REST API extraction with retries**: fetches users from the external API with a 10-second timeout and up to 3 attempts using exponential backoff (1s, 2s). If the API is still unreachable, it returns a clean `502`.
+- **Transformation step**: normalises each record (`id`, `name`, `email`) and derives a new `domain` field from the email address (`unknown` if the email is missing or malformed).
+- **Idempotent upsert into SQLite**: inserts new records and updates existing ones by ID inside a single transaction, rolling back if anything fails. Returns inserted and updated counts.
+- **CSV ingestion**: upload a `.csv` file with `id`, `name` and `email` columns. Rows missing required columns are skipped and logged. Valid rows go through the same transform-and-upsert pipeline. A sample file, [`example.csv`](./example.csv), is included.
+- **Multi-source merge and source tagging**: combines the database and live API datasets by ID, prefers the stored database values, and tags each record `API`, `Database` or `Both`.
+- **Manual sync trigger**: a **Sync Data** button runs the API → transform → database pipeline on demand.
+- **Built-in log viewer**: an in-memory log handler keeps the 50 most recent backend log entries, available at `/logs` and in a **View Logs** modal in the UI.
+- **Dashboard UX**: a unified data table with colour-coded source badges, loading spinner, refresh, success banners and error states with retry.
+- **Interactive API docs**: FastAPI's auto-generated Swagger UI at `/docs`.
 
----
+## Tech Stack
 
-## 🧠 Use Case
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, Vite |
+| HTTP client | Axios |
+| Backend / integration layer | FastAPI, Uvicorn |
+| ORM & database | SQLAlchemy, SQLite (`integration_dashboard.db`) |
+| External data source | JSONPlaceholder REST API (fetched with `requests`) |
+| File ingestion | `python-multipart` + Python `csv` module |
+| Tooling | ESLint |
 
-This project simulates enterprise scenarios where:
+## Architecture
 
-- External systems provide data (APIs)
-- Internal systems store structured records (Database)
-- Data must be:
-  - synchronized  
-  - transformed  
-  - unified  
+```mermaid
+flowchart LR
+    subgraph Sources
+        API[(External REST API<br/>JSONPlaceholder)]
+        CSV[/CSV upload/]
+    end
 
-This reflects real-world system integration patterns used in enterprise platforms.
+    subgraph Backend["FastAPI integration layer"]
+        EX[Extract<br/>fetch with retry + backoff]
+        TR[Transform<br/>normalise + derive domain]
+        LD[Load<br/>upsert by ID]
+        MG[Merge & tag<br/>API / Database / Both]
+        LOG[In-memory logs]
+    end
 
----
+    DB[(SQLite)]
+    UI[React dashboard]
 
-## 📊 Example Transformation
-
-**Input (API):**
-```json
-{
-  "email": "john@gmail.com"
-}
-```
-
-**Output (Transformed):**
-```json
-{
-  "email": "john@gmail.com",
-  "domain": "gmail.com"
-}
+    API --> EX --> TR
+    CSV --> TR
+    TR --> LD --> DB
+    DB --> MG
+    API --> MG
+    MG -->|/get-merged-data| UI
+    UI -->|/sync-data · /upload-csv| Backend
+    LOG -->|/logs| UI
 ```
 
----
+### Data flow
 
-## 🚀 How to Run
+1. The user clicks **Sync Data** (or **Upload CSV**) in the dashboard.
+2. The backend extracts records from the external API (with retries) or parses the uploaded CSV.
+3. Each record is **transformed**, for example the email domain is extracted:
 
-### 🔹 Backend Setup
+   ```json
+   // input
+   { "id": 1, "name": "Leanne Graham", "email": "Sincere@april.biz" }
+
+   // output
+   { "id": 1, "name": "Leanne Graham", "email": "Sincere@april.biz", "domain": "april.biz" }
+   ```
+
+4. Records are **upserted** into SQLite, and the response reports how many were inserted and updated.
+5. The dashboard reloads `/get-merged-data`, which reads every database record and fetches the live API data again.
+6. Both datasets are **merged by ID** and tagged:
+   - `Both`: present in the database and the API (for example, synced API users)
+   - `Database`: only in the database (for example, rows loaded from CSV)
+   - `API`: only in the live API (not synced yet)
+7. The unified dataset, sorted by ID, is shown in the table.
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3 with `pip`
+- Node.js and npm (a version supported by Vite 8)
+- Internet access (the backend calls `jsonplaceholder.typicode.com`)
+
+### 1. Clone the repository
 
 ```bash
-cd integration-dashboard/backend
+git clone https://github.com/ghanshyamhadiya/multi-system-integration-dashboard.git
+cd multi-system-integration-dashboard
+```
+
+### 2. Run the backend
+
+```bash
+cd backend
 python -m venv venv
-venv\Scripts\activate   # Windows
+venv\Scripts\activate          # Windows
+# source venv/bin/activate     # macOS / Linux
 pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 ```
 
-API Docs:
-```
-http://localhost:8000/docs
-```
+- API: `http://localhost:8000`
+- Swagger docs: `http://localhost:8000/docs`
 
----
+The SQLite file `integration_dashboard.db` and the `users` table are created automatically on first start.
 
-### 🔹 Frontend Setup
+> The frontend calls `http://localhost:8000`, so keep the backend on port **8000**.
+
+### 3. Run the frontend
+
+In a second terminal, from the repository root:
 
 ```bash
-cd integration-dashboard/frontend
+cd frontend
 npm install
 npm run dev
 ```
 
-Open:
+Open `http://localhost:5173`.
+
+### 4. Try it
+
+1. Click **Sync Data**. API users are loaded into SQLite and appear tagged `Both`.
+2. Click **Upload CSV** and pick [`example.csv`](./example.csv). Its rows (IDs 101–103) appear tagged `Database`.
+3. Click **View Logs** to inspect the retry, transform and upsert activity.
+
+### Frontend scripts
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Start the Vite dev server |
+| `npm run build` | Production build |
+| `npm run preview` | Preview the production build |
+| `npm run lint` | Run ESLint |
+
+No environment variables are required. The external API URL and the SQLite path are defined in `backend/services.py` and `backend/database.py`.
+
+## API Reference
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/fetch-api-data` | Fetch raw user data from the external REST API (with retry) |
+| `POST` | `/sync-data` | Extract from the API, transform, and upsert into SQLite. Returns inserted/updated counts |
+| `POST` | `/upload-csv` | Upload a `.csv` file (`multipart/form-data`, field `file`) with `id,name,email` columns. Returns `records_inserted` and `records_updated` |
+| `GET` | `/get-merged-data` | Merged API + database dataset, each record tagged `API`, `Database` or `Both` |
+| `GET` | `/logs` | The 50 most recent backend log entries, newest first |
+
+Example `/get-merged-data` response:
+
+```json
+{
+  "data": [
+    { "id": 1, "name": "Leanne Graham", "email": "Sincere@april.biz", "domain": "april.biz", "source": "Both" },
+    { "id": 101, "name": "Alice Smith", "email": "alice@corporate.com", "domain": "corporate.com", "source": "Database" }
+  ]
+}
 ```
-http://localhost:5173
-```
 
----
-
-## 🔄 Sync Workflow
-
-- Click **"Sync Data"** in the UI  
-- Backend:
-  - Fetches API data  
-  - Applies transformation  
-  - Inserts/updates database  
-- UI refreshes automatically  
-
----
-
-## 📁 Project Structure
+## Project Structure
 
 ```
-integration-dashboard/
+multi-system-integration-dashboard/
 ├── backend/
-│   ├── main.py
-│   ├── database.py
-│   ├── models.py
-│   └── requirements.txt
+│   ├── main.py            # FastAPI app, CORS, endpoints and merge/tagging logic
+│   ├── services.py        # API fetch with retry, transformation, upsert, CSV parsing
+│   ├── models.py          # SQLAlchemy User model (users table)
+│   ├── database.py        # SQLite engine, session factory, get_db dependency
+│   ├── logger.py          # Console + in-memory log handler (last 50 entries)
+│   └── requirements.txt   # Python dependencies
 ├── frontend/
 │   ├── src/
-│   ├── App.jsx
+│   │   ├── App.jsx        # Dashboard: table, sync, CSV upload, logs modal
+│   │   ├── main.jsx       # React entry point
+│   │   ├── App.css        # Component styles
+│   │   └── index.css      # Global styles
+│   ├── index.html
+│   ├── vite.config.js
 │   └── package.json
+├── example.csv            # Sample CSV for the upload feature
 └── README.md
 ```
 
----
+## Roadmap
 
-## 📈 Future Improvements
-
-- Add authentication & role-based access  
-- Implement scheduled sync jobs (cron-based automation)  
-- Integrate additional external systems  
-- Deploy on cloud (AWS / GCP / Azure)  
-- Add monitoring and alerting  
+- [ ] Authentication and role-based access
+- [ ] Scheduled sync jobs (cron-based automation)
+- [ ] Additional external systems as data sources
+- [ ] Cloud deployment (AWS / GCP / Azure)
+- [ ] Monitoring and alerting
 
 ---
 
-## 🏁 Conclusion
+<div align="center">
 
-This project demonstrates:
+### Author
 
-- System integration design  
-- API orchestration  
-- Data transformation  
-- Cross-system synchronization  
+**Ghanshyam Hadiya**
 
-These are core skills required for modern integration platforms and enterprise data workflows.
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge)](https://www.linkedin.com/in/ghanshyam-hadiya-13971b2bb/)
+[![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ghanshyamhadiya)
+[![Portfolio](https://img.shields.io/badge/Portfolio-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://ghanshyamhadiya.vercel.app/)
+
+</div>
