@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT, email TEXT, domain TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS ix_users_name ON users(name);
+CREATE INDEX IF NOT EXISTS ix_users_domain ON users(domain);
+CREATE TABLE IF NOT EXISTS import_sources (user_id INTEGER PRIMARY KEY, source TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sync_state (id INTEGER PRIMARY KEY, completed_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS accounts (username TEXT PRIMARY KEY NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, enabled BOOLEAN NOT NULL);
+CREATE TABLE IF NOT EXISTS login_sessions (digest TEXT PRIMARY KEY NOT NULL, username TEXT NOT NULL, expires INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_login_sessions_username ON login_sessions(username);
+CREATE INDEX IF NOT EXISTS ix_login_sessions_expires ON login_sessions(expires);
+CREATE TABLE IF NOT EXISTS audit_history (id INTEGER PRIMARY KEY, timestamp INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, outcome TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_audit_history_timestamp ON audit_history(timestamp);
+CREATE TABLE IF NOT EXISTS sync_schedule (id INTEGER PRIMARY KEY, minutes INTEGER NOT NULL, next_run INTEGER, lease TEXT, lease_until INTEGER);

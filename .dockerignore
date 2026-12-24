@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!backend/
+!backend/*.py
+backend/test*.py
+!backend/requirements.txt
+!backend/versions/
+!backend/versions/*.sql
+!frontend/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/vite.config.js
+!frontend/src/
+!frontend/src/**
+!frontend/public/
+!frontend/public/**

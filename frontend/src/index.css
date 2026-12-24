@@ -1,12 +1,15 @@
-@import './App.css';
+@import '@fontsource-variable/manrope';
+@import '@fontsource-variable/space-grotesk';
 
 :root {
-  font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
-  color: #162640;
-  background: #f5f7fb;
-  --blue: #245ad6;
-  --muted: #586b85;
-  --line: #dee5ef;
+  font: 14px/1.5 'Manrope Variable', system-ui, sans-serif;
+  color: #191918;
+  background: #f6f6f4;
+  --orange: #ff631f;
+  --display: 'Space Grotesk Variable', sans-serif;
+  --mono: 'SFMono-Regular', Consolas, monospace;
+  --muted: #62625e;
+  --line: #e1e1dd;
   --shadow: 0 2px 4px #16324b06, 0 1px 2px #16324b05;
 }
 * { box-sizing: border-box }
@@ -14,21 +17,21 @@ body, h1, h2, p { margin: 0 }
 button, select, input { font: inherit; color: inherit }
 button, select, .search {
   background: white;
-  border: 1px solid #d4ddea;
+  border: 1px solid #d8d8d4;
   border-radius: 8px;
   min-height: 40px;
   padding: 0 14px;
-  font-weight: 550;
+  font-weight: 650;
   box-shadow: var(--shadow);
 }
 button, select { cursor: pointer }
 button, .search { display: inline-flex; align-items: center; justify-content: center; gap: 8px }
-button:not(:disabled):hover, select:hover { background: #f1f6ff; border-color: #a6badd }
+button:not(:disabled):hover, select:hover { background: #f3f3f1; border-color: #aaa }
 button:disabled { opacity: .55; cursor: default }
-:focus-visible, .search:focus-within { outline: 3px solid #83b4ff; outline-offset: 2px }
+:focus-visible, .search:focus-within { outline: 3px solid #d74a0b; outline-offset: 2px }
 svg { flex: none }
-button.primary { background: var(--blue); color: white; border-color: var(--blue) }
-button.primary:not(:disabled):hover { background: #1947b6 }
+button.primary { background: var(--orange); color: #171614; border-color: var(--orange) }
+button.primary:not(:disabled):hover { background: #ff7e43 }
 @media (prefers-reduced-motion: no-preference) {
   .spin { animation: rotate 1s linear infinite }
   @keyframes rotate { to { transform: rotate(360deg) } }

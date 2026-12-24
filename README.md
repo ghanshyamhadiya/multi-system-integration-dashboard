@@ -111,9 +111,22 @@ flowchart LR
 
 ## Getting Started
 
+### Docker quick start
+
+Use Docker Compose v2 from the repository root. The image includes the dashboard, local fonts, API and schema migrations.
+
+```sh
+docker compose up --build -d --wait
+docker compose exec hub python manage.py bootstrap owner
+```
+
+Open [localhost:8080](http://localhost:8080). Bootstrap prompts for a password on the first run only. The local Compose project uses a new named volume. Existing SQLite files outside the container are separate. Stop with `docker compose down` and keep the volume.
+
+For HTTPS hosting, existing database upgrades, release automation and rollback, follow the [deployment guide](deploy/README.md). For development without Docker, use the steps below.
+
 ### Prerequisites
 
-- Python 3 with `pip`
+- Python 3.12 with `pip`
 - Node.js and npm (a version supported by Vite 8)
 - Internet access (the backend calls `jsonplaceholder.typicode.com`)
 
@@ -132,15 +145,16 @@ python -m venv venv
 venv\Scripts\activate          # Windows
 # source venv/bin/activate     # macOS / Linux
 pip install -r requirements.txt
+python manage.py bootstrap owner  # Once per database, prompts for a password
 uvicorn main:app --reload --port 8000
 ```
 
 - API: `http://localhost:8000`
 - Swagger docs: `http://localhost:8000/docs`
 
-Startup creates missing SQLite tables (`users`, `import_sources` and `sync_state`) in `integration_dashboard.db`. Back up existing databases before upgrading.
+Back up an existing database before upgrading. Always run the CLI and API from the same backend directory. They create missing tables in `integration_dashboard.db` and preserve the existing directory. Imported records never grant login access. Bootstrap works only when no accounts exist. There is no default password. To reset an existing password locally, run `python manage.py reset owner` with the appropriate username. This revokes that account's sessions.
 
-> The frontend defaults to `http://localhost:8000`. Set `VITE_API_URL` before starting or building Vite to change it. The backend accepts browser origins on localhost and 127.0.0.1 at ports 5173 and 4173. Override with a comma-separated `ALLOWED_ORIGINS` environment variable. Keep the app local until authentication is added.
+> The frontend defaults to `http://localhost:8000`. Set `VITE_API_URL` before starting or building Vite to change it. The backend accepts browser origins on localhost and 127.0.0.1 at ports 5173 and 4173. Override with a comma-separated `ALLOWED_ORIGINS` environment variable. Use the same hostname for the frontend and API, including during development. For deployment, serve both over HTTPS on the same site. Use explicit origins, trusted reverse proxy settings and restricted filesystem access to the database. Do not expose the development servers publicly.
 
 ### 3. Run the frontend
 
@@ -152,13 +166,27 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`.
+Open `http://localhost:5173` and sign in with your bootstrap account.
 
 ### 4. Try it
 
 1. Click **Sync data**. API users are loaded into SQLite and appear tagged `Both`.
 2. Click **Upload CSV** and pick [`example.csv`](./example.csv). Review the proposed counts and first five records, then choose **Import CSV**. Its rows (IDs 101–103) appear tagged `Database`.
-3. Click **System logs** to inspect the retry, transform and upsert activity.
+3. Open **Account → System logs** to inspect the retry, transform and upsert activity.
+
+### Access and operations
+
+| Role | Permissions |
+|---|---|
+| Viewer | Read, filter and export directory records |
+| Operator | Viewer permissions plus raw API fetch, CSV preview/import and manual sync |
+| Admin | Operator permissions plus accounts, schedule, logs and audit history |
+
+- **Account → Team accounts** creates a login or changes its role and enabled status. Enter 3–40 letters, numbers, periods, underscores or hyphens for the username and a 15–256 character password. Usernames are case-insensitive. Saving access revokes that user's sessions. You cannot change your own access here.
+- **Account → Sync schedule** accepts an interval of 1–10,080 minutes. Zero disables scheduling and is the default. Saving resets the interval. An in-process worker checks SQLite on startup and every 15 seconds. A due job runs once after downtime. A failed run waits until the next interval. Disabling the schedule lets an active job finish. Refresh the directory to see changes.
+- Manual and scheduled syncs share a three-minute SQLite lease. A new run can recover an expired lease. A superseded run cannot commit. The API must remain running with ASGI lifespan enabled.
+- **Account → Audit history** shows persistent events in groups of 50, newest first. It includes login attempts, logout, access denials and changes, CLI account operations, schedule changes, sync outcomes and CSV import outcomes. Failed sign-ins use pseudonymous identifiers. Directory reads, client-side exports and successful previews are not tracked. Events persist in SQLite until removed by the database operator. The history is not tamper-proof against direct database access.
+- **Account → Sign out** revokes the current session. Passwords are hashed with Argon2id. Session cookies are HttpOnly, SameSite Strict and expire after eight hours. Failed sign-ins are limited for five minutes by username and client address.
 
 ### Using the directory
 
@@ -187,12 +215,20 @@ Open `http://localhost:5173`.
 
 ### Tests
 
-From `backend`, install the normal dependencies plus `python -m pip install httpx`, then run `python -m unittest -v`. Tests use in-memory SQLite and mock the upstream HTTP call. From `frontend`, run `npm ci`, `node --test src/directory.test.js`, `npm run lint` and `npm run build`.
+From `backend`, run `python -m pip install -r requirements-test.txt`, then run `python -m unittest -v`. Tests use in-memory SQLite and mock the upstream HTTP call. From `frontend`, run `npm ci`, `node --test src/directory.test.js`, `npm run lint` and `npm run build`.
 
 ## API Reference
 
+Send `X-Hub-Request: 1` on every POST. Sign in using JSON fields `username` and `password` at `/login`, then retain the session cookie. Use credentialed requests from the configured frontend origin. Admin endpoints require the admin role.
+
 | Method | Endpoint | Description |
 |---|---|---|
+| `POST` | `/login`, `/logout` | Start or revoke a session |
+| `GET` | `/me` | Read current account and role |
+| `GET/POST` | `/accounts` | Admin listing and account creation |
+| `POST` | `/accounts/{name}` | Admin change to role and enabled flag |
+| `GET/POST` | `/schedule` | Admin schedule status and interval in minutes |
+| `GET` | `/audit?before=ID` | Admin history with optional cursor |
 | `GET` | `/fetch-api-data` | Fetch raw user data from the external REST API (with retry) |
 | `POST` | `/sync-data` | Extract from the API, transform, and upsert into SQLite. Returns inserted/updated counts |
 | `POST` | `/preview-csv` | Validate a CSV upload and return the first five rows with proposed counts without saving |
@@ -242,9 +278,10 @@ multi-system-integration-dashboard/
 
 ## Roadmap
 
-- [ ] Authentication and role-based access
-- [ ] Scheduled sync jobs (cron-based automation)
+- [x] Authentication and role-based access
+- [x] Scheduled sync jobs (interval timer) and audit history
 - [ ] Additional external systems as data sources
+- [x] Container build, CI, HTTPS deployment configuration and versioned migrations
 - [ ] Cloud deployment (AWS / GCP / Azure)
 - [ ] Monitoring and alerting
 

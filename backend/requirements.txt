@@ -1,6 +1,7 @@
-fastapi
-uvicorn
-sqlalchemy
-requests
-pydantic
-python-multipart
+fastapi==0.168.4
+uvicorn==0.54.0
+sqlalchemy==2.1.10
+requests==2.34.2
+pydantic==2.14.4
+python-multipart==0.0.33
+argon2-cffi==25.1.0
