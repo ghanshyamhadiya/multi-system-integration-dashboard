@@ -9,3 +9,12 @@ class User(Base):
     name = Column(String, index=True)
     email = Column(String, unique=True, index=True)
     domain = Column(String, index=True)
+
+
+
+class ImportSource(Base):
+    """Separate table keeps pre-existing users intact during upgrades."""
+    __tablename__ = "import_sources"
+
+    user_id = Column(Integer, primary_key=True)
+    source = Column(String, nullable=False)

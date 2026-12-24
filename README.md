@@ -36,9 +36,9 @@ It mirrors the extract → transform → load → reconcile pattern used by ente
 ## Features
 
 - **REST API extraction with retries**: fetches users from the external API with a 10-second timeout and up to 3 attempts using exponential backoff (1s, 2s). If the API is still unreachable, it returns a clean `502`.
-- **Transformation step**: normalises each record (`id`, `name`, `email`) and derives a new `domain` field from the email address (`unknown` if the email is missing or malformed).
+- **Transformation step**: normalises each record (`id`, `name`, `email`) and derives a new `domain` field from the email address after validation.
 - **Idempotent upsert into SQLite**: inserts new records and updates existing ones by ID inside a single transaction, rolling back if anything fails. Returns inserted and updated counts.
-- **CSV ingestion**: upload a `.csv` file with `id`, `name` and `email` columns. Rows missing required columns are skipped and logged. Valid rows go through the same transform-and-upsert pipeline. A sample file, [`example.csv`](./example.csv), is included.
+- **CSV ingestion**: upload a `.csv` file with `id`, `name` and `email` columns. An invalid record rejects the entire file with a validation message. Valid rows go through the same transform-and-upsert pipeline. A sample file, [`example.csv`](./example.csv), is included.
 - **Multi-source merge and source tagging**: combines the database and live API datasets by ID, prefers the stored database values, and tags each record `API`, `Database` or `Both`.
 - **Manual sync trigger**: a **Sync Data** button runs the API → transform → database pipeline on demand.
 - **Built-in log viewer**: an in-memory log handler keeps the 50 most recent backend log entries, available at `/logs` and in a **View Logs** modal in the UI.
@@ -138,9 +138,9 @@ uvicorn main:app --reload --port 8000
 - API: `http://localhost:8000`
 - Swagger docs: `http://localhost:8000/docs`
 
-The SQLite file `integration_dashboard.db` and the `users` table are created automatically on first start.
+Startup creates missing SQLite tables (`users` and `import_sources`) in `integration_dashboard.db`. Back up existing databases before upgrading.
 
-> The frontend calls `http://localhost:8000`, so keep the backend on port **8000**.
+> The frontend defaults to `http://localhost:8000`. Set `VITE_API_URL` before starting or building Vite to change it. The backend accepts browser origins on localhost and 127.0.0.1 at ports 5173 and 4173. Override with a comma-separated `ALLOWED_ORIGINS` environment variable. Keep the app local until authentication is added.
 
 ### 3. Run the frontend
 
@@ -169,7 +169,17 @@ Open `http://localhost:5173`.
 | `npm run preview` | Preview the production build |
 | `npm run lint` | Run ESLint |
 
-No environment variables are required. The external API URL and the SQLite path are defined in `backend/services.py` and `backend/database.py`.
+### Import rules
+
+- Upload a UTF-8 CSV of up to 5 MiB. A BOM is optional. Include unique headers, a positive ID up to 9007199254740991, a nonblank name and a conventional email address. Email comparisons ignore case.
+- Each import commits as a unit. Invalid CSV data or repeated IDs or emails within a file return HTTP 422. An email already assigned to another ID or an attempt to change another source's record returns HTTP 409. Correct the reported record and retry the whole batch.
+- IDs are shared across sources. Only the source that inserted a record can update it. Existing rows without ownership metadata stay protected. An identical name and email from a different or unknown source counts as unchanged. For conflicting legacy rows, review ownership before assigning a source in `import_sources` (`user_id`, `source` of `CSV` or `API`).
+- The merged view uses saved values for overlapping IDs and warns about differences. When the live feed fails or returns invalid data, the view returns saved rows with a warning. Sync and direct fetch return HTTP 502 in that case.
+- If your network requires a custom trusted CA, configure `REQUESTS_CA_BUNDLE` with your approved PEM bundle.
+
+### Tests
+
+From `backend`, install the normal dependencies plus `python -m pip install httpx`, then run `python -m unittest -v`. Tests use in-memory SQLite and mock the upstream HTTP call. From `frontend`, run `npm ci`, `npm run lint` and `npm run build`.
 
 ## API Reference
 
