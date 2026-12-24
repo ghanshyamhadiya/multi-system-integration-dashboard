@@ -1,5 +1,8 @@
 """Run from backend with python -m unittest -v."""
 import unittest
+import manage
+from contextlib import closing, redirect_stderr
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -9,6 +12,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import auth
+import schedule
 import database
 import models
 
@@ -28,12 +33,22 @@ class DashboardTest(unittest.TestCase):
         sessions = patch.object(database, "SessionLocal", Session)
         sessions.start()
         self.addCleanup(sessions.stop)
-        self.client = TestClient(main.app)
+        self.client = TestClient(main.app, base_url="https://testserver")
         self.addCleanup(self.client.close)
+        self.client.headers.update({"X-Hub-Request": "1"})
+        self.password = "testing-only-very-long"
+        with Session() as db:
+            db.add(models.Account(username="owner", role="admin",
+                                  password_hash=auth.hasher.hash(self.password)))
+            db.commit()
+        self.assertEqual(self.login("owner").status_code, 200)
         get = patch("services.requests.get")
         self.get = get.start()
         self.addCleanup(get.stop)
         self.get.return_value.json.return_value = [USER]
+
+    def login(self, name, password=None):
+        return self.client.post("/login", json={"username": name, "password": password or self.password})
 
     def upload(self, data, name="private.CSV"):
         return self.client.post("/upload-csv", files={"file": (name, data, "text/csv")})
@@ -158,3 +173,146 @@ class DashboardTest(unittest.TestCase):
         result = self.merged()
         self.assertFalse(result["api_available"])
         self.assertEqual(result["last_sync"], stamp)
+
+    def add_account(self, role="viewer"):
+        response = self.client.post("/accounts", json={
+            "username": "staff", "password": self.password, "role": role})
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("password", response.text)
+
+    def test_login_logout_and_expiry(self):
+        session = self.client.cookies.get(auth.COOKIE)
+        self.assertEqual(self.client.post("/logout").status_code, 200)
+        self.client.cookies.set(auth.COOKIE, session)
+        for path in ("/me", "/accounts", "/get-merged-data", "/logs", "/audit", "/schedule",
+                     "/fetch-api-data"):
+            self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.sync().status_code, 401)
+        self.client.cookies.clear()
+        response = self.login("owner")
+        for flag in ("httponly", "samesite=strict", "secure"):
+            self.assertIn(flag, response.headers["set-cookie"].lower())
+        with Session() as db:
+            db.query(models.LoginSession).update({"expires": 1})
+            db.commit()
+        self.assertEqual(self.client.get("/me").status_code, 401)
+
+    def test_permissions_and_revocation(self):
+        self.add_account()
+        admin_token = self.client.cookies.get(auth.COOKIE)
+        self.client.cookies.clear()
+        self.assertEqual(self.login("staff").status_code, 200)
+        self.merged()
+        for path in ("/accounts", "/logs", "/audit", "/schedule", "/fetch-api-data"):
+            self.assertEqual(self.client.get(path).status_code, 403)
+        self.assertEqual(self.sync().status_code, 403)
+        self.assertEqual(self.upload(HEADER).status_code, 403)
+        self.assertEqual(self.client.post("/schedule", json={"minutes": 5}).status_code, 403)
+        self.assertEqual(self.client.post("/accounts/owner", json={"role": "viewer"}).status_code, 403)
+        with closing(TestClient(main.app, base_url="https://testserver")) as owner:
+            owner.headers["X-Hub-Request"] = "1"
+            owner.cookies.set(auth.COOKIE, admin_token)
+            self.assertEqual(owner.post("/accounts/owner", json={"role": "viewer"}).status_code, 409)
+            self.assertEqual(owner.post("/accounts/staff", json={"role": "operator"}).status_code, 200)
+            self.assertEqual(self.client.get("/me").status_code, 401)
+            self.assertEqual(self.login("staff").status_code, 200)
+            self.assertEqual(self.sync().status_code, 200)
+            self.assertEqual(self.upload(HEADER + b"5,A,a@x.io").status_code, 200)
+            self.assertEqual(self.client.get("/audit").status_code, 403)
+            owner.post("/accounts/staff", json={"role": "operator", "enabled": False})
+            self.assertEqual(self.client.get("/me").status_code, 401)
+            self.assertEqual(self.login("staff").status_code, 401)
+
+    def test_request_checks_and_rate_limit(self):
+        self.assertEqual(self.client.post("/sync-data", headers={"Origin": "https://other.invalid"}).status_code, 403)
+        self.assertEqual(self.client.post("/sync-data", headers={"X-Hub-Request": ""}).status_code, 403)
+        for _ in range(5):
+            self.assertEqual(self.login("owner", "incorrect").status_code, 401)
+        self.assertEqual(self.login("owner").status_code, 429)
+        self.assertNotIn("incorrect", self.client.get("/audit").text)
+
+    def test_scheduler_and_history(self):
+        self.assertEqual(self.client.get("/schedule").json()["minutes"], 0)
+        self.assertEqual(self.client.post("/schedule", json={"minutes": -1}).status_code, 422)
+        self.client.post("/schedule", json={"minutes": 5})
+        with Session() as db:
+            self.assertIsNone(schedule.synchronize(db, "scheduler", scheduled=True))
+            db.get(models.Schedule, 1).next_run = 1
+            db.commit()
+            self.assertEqual(schedule.synchronize(db, "scheduler", scheduled=True), (1, 0, 0))
+            self.assertIsNone(schedule.synchronize(db, "scheduler", scheduled=True))
+            db.get(models.Schedule, 1).next_run = 1
+            db.commit()
+            self.get.return_value.json.return_value = []
+            with self.assertRaises(schedule.HTTPException):
+                schedule.synchronize(db, "scheduler", scheduled=True)
+        self.assertFalse(self.client.get("/schedule").json()["running"])
+        self.assertIsNone(self.client.post("/schedule", json={"minutes": 0}).json()["next_run"])
+        self.upload(HEADER + b"2,Name,personal@example.com")
+        self.upload(HEADER)
+        events = self.client.get("/audit").json()["events"]
+        self.assertNotIn("personal@example.com", str(events))
+        self.assertEqual([e["outcome"] for e in events if e["action"] == "scheduled sync"],
+                         ["failed", "started", "success", "started"])
+        self.assertEqual(events[0]["outcome"], "failed")
+        self.assertEqual(events[1]["action"], "CSV import")
+
+    def test_active_lease_and_recovery(self):
+        with Session() as db:
+            schedule.claim(db, False, "owner")
+        self.assertEqual(self.sync().status_code, 409)
+        with Session() as db:
+            db.get(models.Schedule, 1).lease_until = 1
+            db.commit()
+        self.assertEqual(self.sync().status_code, 200)
+        self.assertFalse(self.client.get("/schedule").json()["running"])
+
+    def test_audit_cursor(self):
+        with Session() as db:
+            for i in range(55):
+                auth.record(db, "owner", "event", detail=str(i))
+            db.commit()
+        first = self.client.get("/audit").json()
+        self.assertTrue(first["more"])
+        cursor = first["events"][-1]["id"]
+        second = self.client.get(f"/audit?before={cursor}").json()
+        self.assertLess(second["events"][0]["id"], cursor)
+        self.assertFalse(second["more"])
+
+    def test_cli_bootstrap_and_password_reset(self):
+        with Session() as db:
+            db.query(models.Account).delete()
+            db.commit()
+        with patch("manage.getpass", return_value=self.password), patch.object(database, "engine", engine):
+            with patch("sys.argv", ["manage.py", "bootstrap", "owner"]):
+                manage.main()
+                with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+                    manage.main()
+            self.assertEqual(self.login("owner").status_code, 200)
+            changed = self.password + "-changed"
+            with patch("sys.argv", ["manage.py", "reset", "owner"]), patch("manage.getpass", return_value=changed):
+                manage.main()
+            self.assertEqual(self.client.get("/me").status_code, 401)
+            self.assertEqual(self.login("owner", changed).status_code, 200)
+            with Session() as db:
+                self.assertTrue(db.get(models.Account, "owner").password_hash.startswith("$argon2id$"))
+
+    def test_account_validation_and_audit_privacy(self):
+        response = self.client.post("/accounts", json={
+            "username": "staff", "password": "too-short", "role": "admin"})
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn("too-short", response.text)
+        self.add_account()
+        self.assertNotIn(self.password, self.client.get("/audit").text)
+        self.assertNotIn("password_hash", self.client.get("/accounts").text)
+
+    def test_stale_admin_cannot_disable_last_admin(self):
+        self.add_account("admin")
+        with Session() as db:
+            db.get(models.Account, "staff").enabled = False
+            db.commit()
+            with self.assertRaises(auth.HTTPException) as result:
+                auth.change_access("owner", auth.Permissions(role="viewer", enabled=False),
+                                   user={"username": "staff"}, db=db)
+            self.assertEqual(result.exception.status_code, 403)
+            self.assertTrue(db.get(models.Account, "owner").enabled)

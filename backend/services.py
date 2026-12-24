@@ -10,6 +10,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 import models
+from auth import record
 from logger import get_logger
 
 logger = get_logger("integration_service")
@@ -88,11 +89,16 @@ def parse_csv(content):
         raise HTTPException(422, "Expected a valid UTF-8 CSV file.") from None
 
 
-def upsert_users(db, users, source, *, preview=False):
+def upsert_users(db, users, source, *, actor, action, preview=False, lease=None):
     """Serialize SQLite writers so conflict checks and writes see the same state."""
     inserted = updated = 0
     try:
         db.execute(text("BEGIN IMMEDIATE"))
+        if source == "API":
+            slot = db.get(models.Schedule, 1)
+            if not slot or not lease or slot.lease != lease:
+                raise HTTPException(409, "Sync superseded by another run.")
+            slot.lease = slot.lease_until = None
         existing = {u.id: (u, owner) for u, owner in db.execute(
             select(models.User, models.ImportSource.source).outerjoin(
                 models.ImportSource, models.User.id == models.ImportSource.user_id
@@ -126,9 +132,11 @@ def upsert_users(db, users, source, *, preview=False):
             updated += 1
         if preview:
             db.rollback()
-            return inserted, updated
+            return inserted, updated, len(users) - inserted - updated
         if source == "API":
             db.merge(models.SyncState(id=1, completed_at=datetime.now(timezone.utc).isoformat()))
+        record(db, actor, action, detail=(
+            f"{inserted} inserted, {updated} updated, {len(users)-inserted-updated} unchanged"))
         db.commit()
     except HTTPException:
         db.rollback()
@@ -141,4 +149,4 @@ def upsert_users(db, users, source, *, preview=False):
         logger.error("Database write failed")
         raise HTTPException(500, "Database operation failed.") from None
     logger.info("Import complete: %d inserted, %d updated", inserted, updated)
-    return inserted, updated
+    return inserted, updated, len(users) - inserted - updated

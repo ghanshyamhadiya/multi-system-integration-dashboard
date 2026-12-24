@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
-import axios from 'axios'
+import { api } from './api'
+import { Admin, Login } from './Access'
 import Directory from './Directory.jsx'
 import Icon from './Icon'
 
-const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000' })
+
 const empty = []
 const date = value => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -32,6 +33,40 @@ function form(file) {
 }
 
 export default function App() {
+  const [user, setUser] = useState(undefined)
+  useEffect(() => {
+    const id = api.interceptors.response.use(undefined, err => {
+      if (err.response?.status === 401) setUser(null)
+      return Promise.reject(err)
+    })
+    const controller = new AbortController()
+    function check() {
+      api.get('/me', { signal: controller.signal })
+        .then(res => { if (!controller.signal.aborted) setUser(res.data) })
+        .catch(() => { if (!controller.signal.aborted) setUser(null) })
+    }
+    check()
+    const timer = setInterval(check, 60000)
+    window.addEventListener('focus', check)
+    return () => {
+      api.interceptors.response.eject(id)
+      controller.abort()
+      clearInterval(timer)
+      window.removeEventListener('focus', check)
+    }
+  }, [])
+  if (user === undefined) return <main className="empty">Checking session…</main>
+  if (!user) return <Login enter={setUser} />
+  return <Dashboard key={user.username + user.role} user={user} leave={() => setUser(null)} />
+}
+
+const titles = { profile: 'Your account', accounts: 'Team accounts', schedule: 'Sync schedule', audit: 'Audit history' }
+
+function Dashboard({ user, leave }) {
+  const [section, setSection] = useState('')
+  const [logoutError, setLogoutError] = useState('')
+  const admin = user.role === 'admin'
+  const canWrite = admin || user.role === 'operator'
   const input = useRef()
   const [snapshot, setSnapshot] = useState(null)
   const [busy, setBusy] = useState('load')
@@ -106,7 +141,7 @@ export default function App() {
     <nav><div className="wrap">
       <span className="brand"><Icon name="layers" size={27} />Integration Hub</span>
       <span className={'status ' + (offline || stale || !snapshot ? 'muted' : '')}>{status}</span>
-      <button disabled={locked} onClick={() => run('logs')}><Icon name="logs" />System logs</button>
+      <button className="profile" onClick={() => setSection('profile')}><Icon name="All" />Account</button>
     </div></nav>
     <main className="wrap">
       <header>
@@ -119,7 +154,7 @@ export default function App() {
         <div className="actions">
           <button title="Refresh" aria-label="Refresh" disabled={locked} onClick={() => run('refresh')}>
             <Icon name="refresh" spin={busy === 'refresh'} /></button>
-          <input ref={input} type="file" hidden accept=".csv" onChange={event => {
+          {canWrite && <><input ref={input} type="file" hidden accept=".csv" onChange={event => {
             const file = event.target.files[0]
             event.target.value = ''
             if (file) run('preview', file)
@@ -127,7 +162,7 @@ export default function App() {
           <button disabled={locked} onClick={() => input.current.click()}>
             <Icon name="upload" />{busy === 'preview' ? 'Checking…' : 'Upload CSV'}</button>
           <button className="primary" disabled={locked} onClick={() => run('sync')}>
-            <Icon name="sync" spin={busy === 'sync'} />{busy === 'sync' ? 'Syncing…' : 'Sync data'}</button>
+            <Icon name="sync" spin={busy === 'sync'} />{busy === 'sync' ? 'Syncing…' : 'Sync data'}</button></>}
         </div>
       </header>
       {notice && <div className="alert success" role="status">{notice}</div>}
@@ -146,6 +181,25 @@ export default function App() {
         <button className="primary" disabled={locked} onClick={() => run('import')}>
           {locked ? 'Importing…' : 'Import CSV'}</button>
       </div>
+    </Modal>}
+    {section && <Modal title={titles[section]} close={() => setSection('')}>
+      {section === 'profile' ? <div className="profileMenu">
+        <p><b>{user.username}</b> · {user.role}</p>
+        {admin && <>
+          {['accounts', 'schedule', 'audit'].map(key =>
+            <button key={key} onClick={() => setSection(key)}>{titles[key]}</button>)}
+          <button disabled={locked} onClick={() => { setSection(''); run('logs') }}>System logs</button>
+        </>}
+        {logoutError && <div className="alert error" role="alert">{logoutError}</div>}
+        <button className="primary" onClick={async () => {
+          try {
+            await api.post('/logout')
+            leave()
+          } catch {
+            setLogoutError('Could not sign out. Check the connection and retry.')
+          }
+        }}>Sign out</button>
+      </div> : <Admin key={section} username={user.username} section={section} />}
     </Modal>}
     {logs && <Modal title="System logs" close={() => setLogs(null)}>
       {!logs.length && <p>No recent activity.</p>}

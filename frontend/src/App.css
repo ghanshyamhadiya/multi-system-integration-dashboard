@@ -114,3 +114,19 @@ dialog .actions { justify-content: flex-end }
   .tile { display: none }
   .actions { font-size: 12px; gap: 5px }
 }
+
+.signin { display: grid; place-items: center; min-height: 100dvh; padding: 16px; background: linear-gradient(155deg,#10213e 35%,#223f75) }
+.signin form { width: min(400px,100%); padding: clamp(20px, 5vw, 36px) }
+.signin .brand { color: var(--blue); margin-bottom: 15px }
+.signin .brand svg { color: inherit }
+.signin form, .profileMenu, .admin form { display: grid; gap: 16px }
+.signin label, .admin label { display: grid; font-weight: 550; gap: 6px }
+.signin input, .admin input:not([type=checkbox]) {
+  border: 1px solid #c7d2e3; color: inherit; border-radius: 8px; padding: 10px; width: 100%; min-width: 0;
+}
+.admin .member { border-top: 1px solid var(--line); padding: 16px 0; gap: 8px; grid-template-columns: 1fr 1fr; align-items: center }
+.member label { display: flex; justify-content: center }
+.admin .log { padding-inline: 0 }
+.profileMenu p { margin: 0 }
+.admin h3 { margin: 18px 0 10px }
+.admin .alert { position: sticky; top: 0; z-index: 1 }
