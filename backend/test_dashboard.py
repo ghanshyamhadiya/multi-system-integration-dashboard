@@ -64,7 +64,9 @@ class DashboardTest(unittest.TestCase):
     def test_sample_and_repeat(self):
         sample = (Path(__file__).resolve().parents[1] / "example.csv").read_bytes()
         self.assertEqual(self.upload(sample).json()["records_inserted"], 3)
-        self.assertEqual(self.upload(sample).json()["records_updated"], 3)
+        repeat = self.upload(sample).json()
+        self.assertEqual(repeat["records_updated"], 0)
+        self.assertEqual(repeat["records_unchanged"], 3)
         self.assertEqual(len(self.merged()["data"]), 4)
 
     def test_validation_and_log_privacy(self):
@@ -326,3 +328,51 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(response.headers["cache-control"], "no-store")
         with patch("migrate.VERSIONS", ()):
             self.assertEqual(self.client.get("/health/ready").status_code, 503)
+
+    def test_repeat_sync_and_preview_report_actual_changes(self):
+        self.sync()
+        repeat = self.sync().json()
+        self.assertEqual((repeat["records_updated"], repeat["records_unchanged"]), (0, 1))
+        self.upload(HEADER + b"2,A,a@x.io\n3,B,b@x.io")
+        batch = HEADER + b"2,A,a@x.io\n3,Changed,b@x.io\n4,New,c@x.io"
+        preview = self.client.post("/preview-csv", files={"file": ("sample.csv", batch)}).json()
+        self.assertEqual([preview[k] for k in ("inserted", "updated", "unchanged")], [1, 1, 1])
+        result = self.upload(batch).json()
+        self.assertEqual([result["records_" + k] for k in ("inserted", "updated", "unchanged")], [1, 1, 1])
+        self.assertIn("1 inserted, 1 updated, 1 unchanged", self.client.get("/audit").text)
+
+    def test_access_revoked_during_network_fetch(self):
+        self.add_account("operator")
+        self.login("staff")
+
+        def revoke_during_fetch():
+            with Session() as db:
+                auth.revoke(db, "staff")
+                db.commit()
+            return [USER]
+
+        self.get.return_value.json.side_effect = revoke_during_fetch
+        self.assertEqual(self.sync().status_code, 401)
+        with Session() as db:
+            self.assertEqual(db.query(models.User).count(), 0)
+            self.assertIsNone(db.get(models.SyncState, 1))
+            self.assertIsNone(db.get(models.Schedule, 1).lease)
+            self.assertEqual(db.query(models.Audit).order_by(models.Audit.id.desc()).first().outcome,
+                             "failed")
+
+    def test_role_changed_during_import(self):
+        self.add_account("operator")
+        self.login("staff")
+        parse = main.parse_csv
+
+        def change_role(content):
+            with Session() as db:
+                db.get(models.Account, "staff").role = "viewer"
+                db.commit()
+            return parse(content)
+
+        with patch("main.parse_csv", side_effect=change_role):
+            self.assertEqual(self.upload(HEADER + b"2,A,a@x.io").status_code, 403)
+        with Session() as db:
+            self.assertEqual(db.query(models.User).count(), 0)
+        self.assertEqual(set(self.client.get("/me").json()), {"username", "role", "enabled"})

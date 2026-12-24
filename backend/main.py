@@ -92,7 +92,7 @@ def summary(source, counts):
 
 @app.post("/sync-data")
 def sync_data(user=Depends(auth.operator), db: Session = Depends(get_db)):
-    return summary("API", schedule.synchronize(db, user["username"]))
+    return summary("API", schedule.synchronize(db, user["username"], principal=user))
 
 
 def read_csv(file: UploadFile):
@@ -104,11 +104,12 @@ def read_csv(file: UploadFile):
     return parse_csv(content)
 
 
-def import_csv(file, db, actor, preview):
+def import_csv(file, db, user, preview):
+    actor = user["username"]
     action = "CSV preview" if preview else "CSV import"
     try:
         users = read_csv(file)
-        counts = upsert_users(db, users, "CSV", preview=preview, actor=actor, action=action)
+        counts = upsert_users(db, users, "CSV", preview=preview, actor=actor, action=action, principal=user)
         if not preview:
             return summary("CSV", counts)
         inserted, updated, unchanged = counts
@@ -123,12 +124,12 @@ def import_csv(file, db, actor, preview):
 
 @app.post("/preview-csv")
 def preview_csv(user=Depends(auth.operator), file: UploadFile = File(...), db=Depends(get_db)):
-    return import_csv(file, db, user["username"], True)
+    return import_csv(file, db, user, True)
 
 
 @app.post("/upload-csv")
 def upload_csv(user=Depends(auth.operator), file: UploadFile = File(...), db=Depends(get_db)):
-    return import_csv(file, db, user["username"], False)
+    return import_csv(file, db, user, False)
 
 
 @app.get("/logs")
@@ -176,8 +177,8 @@ def ready():
         with engine.connect() as conn:
             if conn.exec_driver_sql("PRAGMA user_version").scalar_one() != len(migrate.VERSIONS):
                 raise HTTPException(503, "Schema unavailable")
-            conn.exec_driver_sql("SELECT id FROM sync_schedule LIMIT 1")
-    except SQLAlchemyError:
+            migrate.validate(conn)
+    except (SQLAlchemyError, RuntimeError):
         raise HTTPException(503, "Storage unavailable") from None
     return {"status": "ready"}
 

@@ -58,12 +58,23 @@ def require(*roles):
                 record(db, user["username"], "access", "denied", request.scope["route"].path)
                 db.commit()
             raise HTTPException(403, "Your role does not allow this action.")
-        return user
+        # Only internal role dependencies carry the session reference. /me stays public fields only.
+        return {**user, "session_digest": digest(request.cookies[COOKIE])}
     return check
 
 
 admin = require("admin")
 operator = require("admin", "operator")
+
+
+def confirm_write(db, user, *roles):
+    """Call under the SQLite writer lock, including after any slow network fetch."""
+    account = db.get(Account, user["username"], populate_existing=True)
+    if not account or not account.enabled or account.role not in roles:
+        raise HTTPException(403, "Your access has changed. Nothing saved.")
+    session = db.get(LoginSession, user["session_digest"], populate_existing=True)
+    if not session or session.username != user["username"] or session.expires <= time.time():
+        raise HTTPException(401, "Session expired. Nothing saved.")
 
 
 class Credentials(BaseModel):
@@ -95,11 +106,11 @@ def login(body: Credentials, request: Request, response: Response, db=Depends(ge
         raise HTTPException(429, "Too many sign-in attempts. Try again in five minutes.")
     user = db.get(Account, name)
     encoded = user.password_hash if user else DUMMY
+    db.rollback()
     try:
         verified = hasher.verify(encoded, body.password.get_secret_value())
     except VerifyMismatchError:
         verified = False
-    db.rollback()
     db.execute(text("BEGIN IMMEDIATE"))
     user = db.get(Account, name)
     if not verified or not user or not user.enabled or user.password_hash != encoded:
@@ -146,6 +157,7 @@ def create_account(body: NewAccount, user=Depends(admin), db=Depends(get_db)):
     name = body.username.lower()
     encoded = hasher.hash(body.password.get_secret_value())
     db.execute(text("BEGIN IMMEDIATE"))
+    confirm_write(db, user, "admin")
     if db.get(Account, name):
         raise HTTPException(409, "Username is already taken.")
     account = Account(username=name, password_hash=encoded, role=body.role, enabled=body.enabled)
@@ -160,10 +172,7 @@ def change_access(name: str, body: Permissions, user=Depends(admin), db=Depends(
     if name == user["username"]:
         raise HTTPException(409, "You cannot change your own access.")
     db.execute(text("BEGIN IMMEDIATE"))
-    # Two admins could otherwise disable each other in concurrent requests.
-    acting = db.get(Account, user["username"])
-    if not acting or not acting.enabled or acting.role != "admin":
-        raise HTTPException(403, "Administrator access required.")
+    confirm_write(db, user, "admin")
     account = db.get(Account, name)
     if not account:
         raise HTTPException(404, "Unknown account.")

@@ -2,6 +2,10 @@ export const columns = { id: 'ID', name: 'Name', email: 'Email', domain: 'Domain
 export const sources = { All: 'Total users', API: 'API only', Database: 'Database only', Both: 'Both sources' }
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
+export function sourceAvailable(source, offline) {
+  return !offline || source === 'All' || source === 'Database'
+}
+
 export function selectRows(rows, query, source, key, descending) {
   const term = query.trim().toLowerCase()
   return rows.filter(row =>
