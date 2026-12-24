@@ -35,27 +35,48 @@ function form(file) {
 
 export default function App() {
   const [user, setUser] = useState(undefined)
+  const [unavailable, setUnavailable] = useState(false)
+  const signedOut = user === null
   useEffect(() => {
+    if (signedOut) return
+    let active = true
+    let pending
     const id = api.interceptors.response.use(undefined, err => {
-      if (err.response?.status === 401) setUser(null)
+      if (active && err.response?.status === 401) {
+        setUnavailable(false)
+        setUser(null)
+      }
       return Promise.reject(err)
     })
-    const controller = new AbortController()
-    function check() {
-      api.get('/me', { signal: controller.signal })
-        .then(res => { if (!controller.signal.aborted) setUser(res.data) })
-        .catch(() => { if (!controller.signal.aborted) setUser(null) })
+    async function check() {
+      if (pending) return
+      pending = new AbortController()
+      try {
+        const result = await api.get('/me', { signal: pending.signal, timeout: 10000 })
+        if (active) {
+          setUnavailable(false)
+          setUser(result.data)
+        }
+      } catch (err) {
+        if (active && err.response?.status !== 401) setUnavailable(true)
+      } finally {
+        pending = null
+      }
     }
     check()
     const timer = setInterval(check, 60000)
     window.addEventListener('focus', check)
     return () => {
+      active = false
       api.interceptors.response.eject(id)
-      controller.abort()
+      pending?.abort()
       clearInterval(timer)
       window.removeEventListener('focus', check)
     }
-  }, [])
+  }, [signedOut])
+  if (unavailable) return <main className="empty" role="alert">
+    Unable to verify your session. <button onClick={() => window.location.reload()}>Retry</button>
+  </main>
   if (user === undefined) return <main className="empty">Checking session…</main>
   if (!user) return <Login enter={setUser} />
   return <Dashboard key={user.username + user.role} user={user} leave={() => setUser(null)} />
@@ -76,6 +97,7 @@ function Dashboard({ user, leave }) {
   const [preview, setPreview] = useState(null)
   const [logs, setLogs] = useState(null)
   const [stale, setStale] = useState(false)
+  const [syncFailed, setSyncFailed] = useState(false)
   const locked = Boolean(busy)
 
   useEffect(() => {
@@ -122,8 +144,10 @@ function Dashboard({ user, leave }) {
       setBusy('refresh')
       setSnapshot((await api.get('/get-merged-data')).data)
       setStale(false)
+      setSyncFailed(false)
     } catch (err) {
       if (refreshing) setStale(true)
+      if (action === 'sync' && err.response?.status === 502) setSyncFailed(true)
       const detail = err.response?.data?.detail
       setError(typeof detail === 'string' ? detail : refreshing ?
         'Refresh failed. Displayed data may be out of date.' : 'Request failed. Check your connection and try again.')
@@ -133,7 +157,7 @@ function Dashboard({ user, leave }) {
   }
 
   const offline = snapshot?.api_available === false
-  const status = stale ? 'Refresh failed' : !snapshot ? (locked ? 'Connecting' : 'Disconnected') :
+  const status = syncFailed ? 'Sync unavailable' : stale ? 'Refresh failed' : !snapshot ? (locked ? 'Connecting' : 'Disconnected') :
     offline ? 'Saved data only' : 'API connected'
   const alert = error && <div role="alert" className="alert error">{error}</div>
   const closePreview = () => { setPreview(null); setError('') }
@@ -141,7 +165,7 @@ function Dashboard({ user, leave }) {
   return <>
     <nav><div className="wrap">
       <Brand />
-      <span className={'status ' + (offline || stale || !snapshot ? 'muted' : '')}>{status}</span>
+      <span className={'status ' + (offline || stale || syncFailed || !snapshot ? 'muted' : '')}>{status}</span>
       <button aria-label="Account" className="profile" onClick={() => setSection('profile')}><span>{user.username.slice(0, 2).toUpperCase()}</span><b>{user.username}</b><Icon name="down" size={14} /></button>
     </div></nav>
     <main className="wrap">

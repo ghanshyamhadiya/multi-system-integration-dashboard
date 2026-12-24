@@ -27,20 +27,20 @@ For bare Python installs, use the backend directory with the correct `DB_PATH`. 
 
 Startup and the account CLI apply numbered SQL files in one immediate transaction. Revision 001 supports empty and unversioned Phase 1–3 databases. Revision 002 indexes authentication history. Unknown future revisions and incompatible schemas stop startup. Run `python migrate.py` to apply changes explicitly. Append new revisions in numeric order. Keep previous files unchanged.
 
-To restore a verified SQLite backup into the production volume, first stop and remove the Hub container without deleting the volume. Preserve the existing database and sidecars separately. Select the matching previous image in `.env`. From the deployment directory run these commands, replacing the example backup path. This deliberately refuses to overwrite an existing database. Use the same procedure to import an older installation into a fresh volume.
+To restore a verified SQLite backup into the production volume, first stop and remove the Hub container without deleting the volume. Preserve the existing database and sidecars separately. Select a compatible image that supports `migrate.py --restore` in `.env`. From the deployment directory run these commands, replacing the example backup path. This deliberately refuses to overwrite an existing database. Use the same procedure to import an older installation into a fresh volume.
 
 ```sh
 docker compose stop proxy hub
 docker compose rm -f hub
-docker compose run --rm --no-deps -T hub python -c 'from pathlib import Path; import sys,shutil; p=Path("/data/integration_dashboard.db"); assert not list(p.parent.glob(p.name+"*")); shutil.copyfileobj(sys.stdin.buffer,p.open("xb"))' < backups/verified.db
+docker compose run --rm --no-deps -T hub python migrate.py --restore < backups/verified.db
 docker compose up -d --wait
 ```
 
-Before restoring to a used volume, move the stopped database and its sidecars into a separate protected recovery directory on that volume. For a fresh empty database, bootstrap only after verifying the mount. A restore discards writes after the snapshot and may restore old sessions. Invalidate restored sessions before reopening access. Keep encrypted backups off the host and exercise recovery regularly. Never use `down -v` to perform an upgrade.
+Before restoring to a used volume, move the stopped database and its sidecars into a separate protected recovery directory on that volume. For a fresh empty database, bootstrap only after verifying the mount. Restore verifies integrity, migrates the staged database and installs it only after deleting sessions, clearing sync leases and pausing the automatic schedule. It requires a local filesystem supporting hard links. Review restored account permissions before accepting traffic and re-enable the intended interval manually. Changes made after the snapshot are absent from the restored database. Keep encrypted backups off the host and exercise recovery regularly. Never use `down -v` to perform an upgrade.
 
 ## Delivery
 
-The GitHub Actions workflow runs the backend and frontend suites, builds a container, probes the dashboard and authentication boundary, recreates the container to check storage, and validates the Caddy configuration. Only a passing push to main publishes to GitHub Container Registry. Configure repository package write access. The job summary contains the immutable image reference.
+The GitHub Actions workflow runs the backend and frontend suites and a production-mode HTTPS browser test, builds a container, probes the dashboard and authentication boundary, recreates the container to check storage, and validates the Caddy configuration. Only a passing push to main publishes to GitHub Container Registry. Configure repository package write access. The job summary contains the immutable image reference.
 
 Subsequent deployment is opt-in. Protect the GitHub production environment with review and main-only deployment rules. Set environment secrets `DEPLOY_TARGET` (user@host), `DEPLOY_KEY` (dedicated private key) and `DEPLOY_KNOWN_HOSTS` (independently verified host keys). Then set repository variable `ENABLE_DEPLOY=true`. Use a restricted deployment account. Update host configuration files separately if the proxy, Compose or release script changes.
 

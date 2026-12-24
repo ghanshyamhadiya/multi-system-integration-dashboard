@@ -11,7 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 import models
-from auth import record
+from auth import confirm_write, record
 from logger import get_logger
 
 logger = get_logger("integration_service")
@@ -68,7 +68,7 @@ def validate_batch(rows, api=False):
         name, email = row["name"], row["email"]
         if not isinstance(name, str) or not name.strip() or "\x00" in name:
             invalid(f"Record {n}: name is required.")
-        if not isinstance(email, str) or not EMAIL.fullmatch(email.strip()) or len(email.strip()) > 254:
+        if not isinstance(email, str) or len(email.strip()) > 254 or not EMAIL.fullmatch(email.strip()):
             invalid(f"Record {n}: invalid email.")
         email = email.strip()
         if uid in ids or email.casefold() in emails:
@@ -92,11 +92,15 @@ def parse_csv(content):
         raise HTTPException(422, "Expected a valid UTF-8 CSV file.") from None
 
 
-def upsert_users(db, users, source, *, actor, action, preview=False, lease=None):
+def upsert_users(db, users, source, *, actor, action, preview=False, lease=None, principal=None):
     """Serialize SQLite writers so conflict checks and writes see the same state."""
     inserted = updated = 0
     try:
         db.execute(text("BEGIN IMMEDIATE"))
+        if principal is not None:
+            confirm_write(db, principal, "admin", "operator")
+        elif source != "API" or action != "scheduled sync":
+            raise HTTPException(403, "Account required.")
         if source == "API":
             slot = db.get(models.Schedule, 1)
             if not slot or not lease or slot.lease != lease:
@@ -129,6 +133,8 @@ def upsert_users(db, users, source, *, actor, action, preview=False, lease=None)
                 if (user.name, user.email) == (values["name"], values["email"]):
                     continue
                 raise HTTPException(409, f"Record {n}: ID belongs to another or unknown source. Nothing saved.")
+            if all(getattr(user, field) == value for field, value in values.items()):
+                continue
             user.name = values["name"]
             user.email = values["email"]
             user.domain = values["domain"]

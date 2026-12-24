@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import Icon from './Icon'
-import { columns, sources, exportCsv, selectRows } from './directory.js'
+import { columns, sources, exportCsv, selectRows, sourceAvailable } from './directory.js'
 
 function download(rows) {
   const url = URL.createObjectURL(new Blob([exportCsv(rows)], { type: 'text/csv;charset=utf-8' }))
@@ -13,7 +13,8 @@ function download(rows) {
 
 export default function Directory({ data, loading, offline }) {
   const [query, setQuery] = useState('')
-  const [source, setSource] = useState('All')
+  const [selection, setSource] = useState('All')
+  const source = sourceAvailable(selection, offline) ? selection : 'All'
   const [sort, setSort] = useState('id')
   const [desc, setDesc] = useState(false)
   const [size, setSize] = useState(10)
@@ -44,14 +45,14 @@ export default function Directory({ data, loading, offline }) {
   return <>
     <section className="metrics" aria-label="Filter by source">
       {Object.entries(sources).map(([key, label]) =>
-        <button key={key} className={'metric ' + key} aria-pressed={source === key}
+        <button key={key} disabled={!sourceAvailable(key, offline)} className={'metric ' + key} aria-pressed={source === key}
           onClick={() => filter(source === key ? 'All' : key)}>
           <span className="tile"><Icon name={key} size={20} /></span>
           <span>{offline && key === 'Database' ? 'Saved users' : label}
-            <strong key={counts[key]}>{loading || (offline && ['Both','API'].includes(key)) ? '—' : counts[key].toLocaleString()}</strong>
+            <strong key={counts[key]}>{loading || !sourceAvailable(key, offline) ? '—' : counts[key].toLocaleString()}</strong>
           </span>
           <svg className="ruler" viewBox="0 0 90 18" aria-hidden="true">{Array.from({ length: 18 }, (_, i) =>
-            <path key={i} d={`M${i * 5 + 1} 18l4 -16`} strokeWidth="2" stroke={i < Math.round(18 * counts[key] / data.length) ? "currentColor" : "var(--tick)"} />)}</svg>
+            <path key={i} d={`M${i * 5 + 1} 18l4 -16`} strokeWidth="2" stroke={i < Math.round(18 * counts[key] / Math.max(data.length, 1)) ? "currentColor" : "var(--tick)"} />)}</svg>
         </button>)}
     </section>
     <section className="panel" aria-label="User records" aria-busy={loading}>
@@ -61,7 +62,7 @@ export default function Directory({ data, loading, offline }) {
             value={query} onChange={e => { setQuery(e.target.value); setPage(1) }} />
         </label>
         <select aria-label="Filter source" value={source} onChange={e => filter(e.target.value)}>
-          {Object.keys(sources).map(key => <option key={key} value={key}>
+          {Object.keys(sources).map(key => <option key={key} value={key} disabled={!sourceAvailable(key, offline)}>
             {key === 'All' ? 'All sources' : offline && key === 'Database' ? 'Saved users' : sources[key]}
           </option>)}
         </select>

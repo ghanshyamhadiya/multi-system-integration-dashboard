@@ -1,3 +1,4 @@
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -55,5 +56,39 @@ class MigrationTest(TestCase):
     def test_refuse_newer_schema(self):
         with self.engine.begin() as conn:
             conn.exec_driver_sql("PRAGMA user_version = 9999")
+        with self.assertRaises(RuntimeError):
+            migrate.upgrade(self.engine)
+
+    def test_offline_restore_clears_sessions_and_pauses_jobs(self):
+        migrate.upgrade(self.engine)
+        with Session(self.engine) as db:
+            db.add(models.User(id=8, name="Saved", email="saved@x.org"))
+            db.add(models.Schedule(id=1, minutes=5, lease="old", lease_until=1234, next_run=1))
+            db.add(models.LoginSession(digest="old", username="owner", expires=9999999999))
+            db.commit()
+        target = self.path.with_name("restored.db")
+        with self.path.open("rb") as stream:
+            migrate.restore(stream, target)
+        with self.assertRaises(FileExistsError):
+            migrate.restore(BytesIO(), target)
+        engine = create_engine("sqlite:///" + target.as_posix())
+        self.addCleanup(engine.dispose)
+        with Session(engine) as db:
+            self.assertEqual(db.get(models.User, 8).name, "Saved")
+            self.assertEqual(db.query(models.LoginSession).count(), 0)
+            row = db.get(models.Schedule, 1)
+            self.assertEqual((row.minutes, row.next_run, row.lease, row.lease_until), (0, None, None, None))
+            self.assertEqual(db.query(models.Audit).one().action, "restore")
+
+    def test_empty_restore_never_installs_database(self):
+        with self.assertRaises(RuntimeError):
+            migrate.restore(BytesIO(), self.path)
+        self.assertFalse(self.path.exists())
+
+    def test_index_with_wrong_column_does_not_pass_validation(self):
+        migrate.upgrade(self.engine)
+        with self.engine.begin() as conn:
+            conn.exec_driver_sql("DROP INDEX ix_users_email")
+            conn.exec_driver_sql("CREATE UNIQUE INDEX ix_users_email ON users(name)")
         with self.assertRaises(RuntimeError):
             migrate.upgrade(self.engine)

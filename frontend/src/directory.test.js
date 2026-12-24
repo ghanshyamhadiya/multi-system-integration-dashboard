@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { exportCsv, selectRows } from './directory.js'
+import { exportCsv, selectRows, sourceAvailable } from './directory.js'
 
 const users = [
   { id: 12, name: 'Zara', email: 'z@sample.org', domain: 'sample.org', source: 'Database' },
@@ -20,4 +20,12 @@ test('case-insensitive search combines with exact source and descending order', 
 test('CSV quotes commas, newlines and double quotes and neutralizes formulas', () => {
   const csv = exportCsv([{ ...users[0], name: ' =SUM(1,2)\n"test"' }])
   assert.equal(csv, '\uFEFFid,name,email,domain,source\r\n"12","\' =SUM(1,2)\n""test""","z@sample.org","sample.org","Database"')
+})
+
+test('outages only offer source filters that can be evaluated locally', () => {
+  for (const source of ['API', 'Both']) {
+    assert.equal(sourceAvailable(source, true), false)
+    assert.equal(sourceAvailable(source, false), true)
+  }
+  for (const source of ['All', 'Database']) assert.equal(sourceAvailable(source, true), true)
 })

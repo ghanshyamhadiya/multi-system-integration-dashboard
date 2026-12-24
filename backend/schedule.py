@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 import database
-from auth import admin, record
+from auth import admin, confirm_write, record
 from logger import get_logger
 from models import Schedule
 from services import fetch_api_data_with_retry, upsert_users
@@ -38,6 +38,7 @@ def settings(user=Depends(admin), db=Depends(database.get_db)):
 @router.post("/schedule")
 def configure(body: Interval, user=Depends(admin), db=Depends(database.get_db)):
     db.execute(text("BEGIN IMMEDIATE"))
+    confirm_write(db, user, "admin")
     row = state(db)
     row.minutes = body.minutes
     row.next_run = int(time.time()) + 60 * row.minutes if row.minutes else None
@@ -78,14 +79,15 @@ def claim(db, scheduled, actor):
     return token
 
 
-def synchronize(db, actor, *, scheduled=False):
+def synchronize(db, actor, *, scheduled=False, principal=None):
     token = claim(db, scheduled, actor)
     if not token:
         return
     action = "scheduled sync" if scheduled else "manual sync"
     try:
         users = fetch_api_data_with_retry()
-        return upsert_users(db, users, "API", actor=actor, action=action, lease=token)
+        return upsert_users(db, users, "API", actor=actor, action=action,
+                            lease=token, principal=principal)
     except Exception as exc:
         db.rollback()
         db.execute(text("BEGIN IMMEDIATE"))

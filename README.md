@@ -37,7 +37,7 @@ It mirrors the extract → transform → load → reconcile pattern used by ente
 
 - **REST API extraction with retries**: fetches users from the external API with a 10-second timeout and up to 3 attempts using exponential backoff (1s, 2s). If the API is still unreachable, it returns a clean `502`.
 - **Transformation step**: normalises each record (`id`, `name`, `email`) and derives a new `domain` field from the email address after validation.
-- **Idempotent upsert into SQLite**: inserts new records and updates existing ones by ID inside a single transaction, rolling back if anything fails. Returns inserted and updated counts.
+- **Idempotent upsert into SQLite**: inserts new records and updates existing ones by ID inside a single transaction, rolling back if anything fails. Reports inserted, changed and unchanged rows separately.
 - **CSV ingestion**: upload a `.csv` file with `id`, `name` and `email` columns. An invalid record rejects the entire file with a validation message. Valid rows go through the same transform-and-upsert pipeline. A sample file, [`example.csv`](./example.csv), is included.
 - **Multi-source merge and source tagging**: combines the database and live API datasets by ID, prefers the stored database values, and tags each record `API`, `Database` or `Both`.
 - **Manual sync trigger**: a **Sync data** button runs the API → transform → database pipeline on demand.
@@ -190,7 +190,7 @@ Open `http://localhost:5173` and sign in with your bootstrap account.
 
 ### Using the directory
 
-- Select a summary card or use the source menu to filter users. Counts cover the whole directory. **Both sources** means the same ID appears in the live and saved datasets. During an outage the dashboard shows saved users and marks live counts unavailable.
+- Select a summary card or use the source menu to filter users. Counts cover the whole directory. **Both sources** means the same ID appears in the live and saved datasets. During an outage the dashboard shows saved users and marks live counts unavailable. API-only and combined filters are temporarily suspended during an outage and resume when the API recovers.
 - Search by name, ID, email or domain. Select a column heading to toggle sort order. On small screens, use the sort menu and direction button. Choose 10, 25, 50 or 100 rows per page.
 - **Export CSV** downloads all matching rows in the current order across all pages. The file includes the domain and source. Values that could be interpreted as spreadsheet formulas receive a leading apostrophe.
 - Preview checks the entire CSV against saved records without committing. Cancel leaves the database unchanged. Import checks again in case another user changed the data.
@@ -209,13 +209,15 @@ Open `http://localhost:5173` and sign in with your bootstrap account.
 
 - Upload a UTF-8 CSV of up to 5 MiB. A BOM is optional. Include unique headers, a positive ID up to 9007199254740991, a nonblank name and a conventional email address. Email comparisons ignore case.
 - Each import commits as a unit. Invalid CSV data or repeated IDs or emails within a file return HTTP 422. An email already assigned to another ID or an attempt to change another source's record returns HTTP 409. Correct the reported record and retry the whole batch.
-- IDs are shared across sources. Only the source that inserted a record can update it. Existing rows without ownership metadata stay protected. An identical name and email from a different or unknown source counts as unchanged. For conflicting legacy rows, review ownership before assigning a source in `import_sources` (`user_id`, `source` of `CSV` or `API`).
+- IDs are shared across sources. Only the source that inserted a record can update it. Existing rows without ownership metadata stay protected. Matching records count as unchanged, including identical names and emails from another or unknown source. For conflicting legacy rows, review ownership before assigning a source in `import_sources` (`user_id`, `source` of `CSV` or `API`).
 - The merged view uses saved values for overlapping IDs and warns about differences. When the live feed fails or returns invalid data, the view returns saved rows with a warning. Sync and direct fetch return HTTP 502 in that case.
 - If your network requires a custom trusted CA, configure `REQUESTS_CA_BUNDLE` with your approved PEM bundle.
 
 ### Tests
 
 From `backend`, run `python -m pip install -r requirements-test.txt`, then run `python -m unittest -v`. Tests use in-memory SQLite and mock the upstream HTTP call. From `frontend`, run `npm ci`, `node --test src/directory.test.js`, `npm run lint` and `npm run build`.
+
+For the end-to-end suite, build the same-origin UI with `VITE_API_URL=/` set during `npm run build`. From the project root run `npm ci --prefix browser-tests --ignore-scripts` and `python browser-tests/dashboard.py` in the backend test environment. Use Chrome on Linux or Edge on Windows. Tests generate a temporary HTTPS certificate, isolated SQLite file and random credentials. The upstream feed is simulated. A real one-minute timer exercises the scheduler.
 
 ## API Reference
 
