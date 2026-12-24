@@ -40,9 +40,9 @@ It mirrors the extract → transform → load → reconcile pattern used by ente
 - **Idempotent upsert into SQLite**: inserts new records and updates existing ones by ID inside a single transaction, rolling back if anything fails. Returns inserted and updated counts.
 - **CSV ingestion**: upload a `.csv` file with `id`, `name` and `email` columns. An invalid record rejects the entire file with a validation message. Valid rows go through the same transform-and-upsert pipeline. A sample file, [`example.csv`](./example.csv), is included.
 - **Multi-source merge and source tagging**: combines the database and live API datasets by ID, prefers the stored database values, and tags each record `API`, `Database` or `Both`.
-- **Manual sync trigger**: a **Sync Data** button runs the API → transform → database pipeline on demand.
-- **Built-in log viewer**: an in-memory log handler keeps the 50 most recent backend log entries, available at `/logs` and in a **View Logs** modal in the UI.
-- **Dashboard UX**: a unified data table with colour-coded source badges, loading spinner, refresh, success banners and error states with retry.
+- **Manual sync trigger**: a **Sync data** button runs the API → transform → database pipeline on demand.
+- **Built-in log viewer**: an in-memory log handler keeps the 50 most recent backend log entries, available at `/logs` and in a **System logs** modal in the UI.
+- **Dashboard UX**: a responsive user directory with source counts, search, sorting, pagination, CSV previews, filtered exports and the last successful sync time.
 - **Interactive API docs**: FastAPI's auto-generated Swagger UI at `/docs`.
 
 ## Tech Stack
@@ -89,7 +89,7 @@ flowchart LR
 
 ### Data flow
 
-1. The user clicks **Sync Data** (or **Upload CSV**) in the dashboard.
+1. The user clicks **Sync data** (or **Upload CSV**) in the dashboard.
 2. The backend extracts records from the external API (with retries) or parses the uploaded CSV.
 3. Each record is **transformed**, for example the email domain is extracted:
 
@@ -138,7 +138,7 @@ uvicorn main:app --reload --port 8000
 - API: `http://localhost:8000`
 - Swagger docs: `http://localhost:8000/docs`
 
-Startup creates missing SQLite tables (`users` and `import_sources`) in `integration_dashboard.db`. Back up existing databases before upgrading.
+Startup creates missing SQLite tables (`users`, `import_sources` and `sync_state`) in `integration_dashboard.db`. Back up existing databases before upgrading.
 
 > The frontend defaults to `http://localhost:8000`. Set `VITE_API_URL` before starting or building Vite to change it. The backend accepts browser origins on localhost and 127.0.0.1 at ports 5173 and 4173. Override with a comma-separated `ALLOWED_ORIGINS` environment variable. Keep the app local until authentication is added.
 
@@ -156,9 +156,17 @@ Open `http://localhost:5173`.
 
 ### 4. Try it
 
-1. Click **Sync Data**. API users are loaded into SQLite and appear tagged `Both`.
-2. Click **Upload CSV** and pick [`example.csv`](./example.csv). Its rows (IDs 101–103) appear tagged `Database`.
-3. Click **View Logs** to inspect the retry, transform and upsert activity.
+1. Click **Sync data**. API users are loaded into SQLite and appear tagged `Both`.
+2. Click **Upload CSV** and pick [`example.csv`](./example.csv). Review the proposed counts and first five records, then choose **Import CSV**. Its rows (IDs 101–103) appear tagged `Database`.
+3. Click **System logs** to inspect the retry, transform and upsert activity.
+
+### Using the directory
+
+- Select a summary card or use the source menu to filter users. Counts cover the whole directory. **Both sources** means the same ID appears in the live and saved datasets. During an outage the dashboard shows saved users and marks live counts unavailable.
+- Search by name, ID, email or domain. Select a column heading to toggle sort order. On small screens, use the sort menu and direction button. Choose 10, 25, 50 or 100 rows per page.
+- **Export CSV** downloads all matching rows in the current order across all pages. The file includes the domain and source. Values that could be interpreted as spreadsheet formulas receive a leading apostrophe.
+- Preview checks the entire CSV against saved records without committing. Cancel leaves the database unchanged. Import checks again in case another user changed the data.
+- The last sync time comes from SQLite and displays in local time. Only successful API syncs since this upgrade set it. Uploads and refreshes leave it unchanged.
 
 ### Frontend scripts
 
@@ -179,7 +187,7 @@ Open `http://localhost:5173`.
 
 ### Tests
 
-From `backend`, install the normal dependencies plus `python -m pip install httpx`, then run `python -m unittest -v`. Tests use in-memory SQLite and mock the upstream HTTP call. From `frontend`, run `npm ci`, `npm run lint` and `npm run build`.
+From `backend`, install the normal dependencies plus `python -m pip install httpx`, then run `python -m unittest -v`. Tests use in-memory SQLite and mock the upstream HTTP call. From `frontend`, run `npm ci`, `node --test src/directory.test.js`, `npm run lint` and `npm run build`.
 
 ## API Reference
 
@@ -187,6 +195,7 @@ From `backend`, install the normal dependencies plus `python -m pip install http
 |---|---|---|
 | `GET` | `/fetch-api-data` | Fetch raw user data from the external REST API (with retry) |
 | `POST` | `/sync-data` | Extract from the API, transform, and upsert into SQLite. Returns inserted/updated counts |
+| `POST` | `/preview-csv` | Validate a CSV upload and return the first five rows with proposed counts without saving |
 | `POST` | `/upload-csv` | Upload a `.csv` file (`multipart/form-data`, field `file`) with `id,name,email` columns. Returns `records_inserted` and `records_updated` |
 | `GET` | `/get-merged-data` | Merged API + database dataset, each record tagged `API`, `Database` or `Both` |
 | `GET` | `/logs` | The 50 most recent backend log entries, newest first |
@@ -195,6 +204,9 @@ Example `/get-merged-data` response:
 
 ```json
 {
+  "api_available": true,
+  "last_sync": "2026-01-20T08:15:00+00:00",
+  "warning": null,
   "data": [
     { "id": 1, "name": "Leanne Graham", "email": "Sincere@april.biz", "domain": "april.biz", "source": "Both" },
     { "id": 101, "name": "Alice Smith", "email": "alice@corporate.com", "domain": "corporate.com", "source": "Database" }
@@ -216,6 +228,8 @@ multi-system-integration-dashboard/
 ├── frontend/
 │   ├── src/
 │   │   ├── App.jsx        # Dashboard: table, sync, CSV upload, logs modal
+│   │   ├── Directory.jsx  # Source cards, search, table and pagination
+│   │   ├── directory.js   # Filtering, ordering and CSV generation
 │   │   ├── main.jsx       # React entry point
 │   │   ├── App.css        # Component styles
 │   │   └── index.css      # Global styles

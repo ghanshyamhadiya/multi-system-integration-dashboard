@@ -1,248 +1,157 @@
-import { useState, useEffect, useRef } from 'react';
-import axios from 'axios';
+import { useState, useEffect, useRef } from 'react'
+import axios from 'axios'
+import Directory from './Directory.jsx'
+import Icon from './Icon'
 
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000',
-})
+const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000' })
+const empty = []
+const date = value => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-function detail(err, fallback) {
-  const message = err.response?.data?.detail
-  return typeof message === 'string' ? message : fallback
+function Modal({ title, close, children, locked }) {
+  const ref = useRef()
+  useEffect(() => {
+    const dialog = ref.current
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  return <dialog ref={ref} aria-labelledby="modalTitle" onCancel={e => {
+    e.preventDefault()
+    if (!locked) close()
+  }}>
+    <header><h2 id="modalTitle">{title}</h2>
+      <button aria-label="Close" disabled={locked} onClick={close}><Icon name="close" /></button>
+    </header>
+    {children}
+  </dialog>
 }
 
-function App() {
-  const [data, setData] = useState([]);
-  const [warning, setWarning] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [syncMessage, setSyncMessage] = useState('');
-  
-  const [logsOpen, setLogsOpen] = useState(false);
-  const [logs, setLogs] = useState([]);
-  const fileInputRef = useRef(null);
+function form(file) {
+  const body = new FormData()
+  body.append('file', file)
+  return body
+}
 
-  const fetchData = (signal) => api.get('/get-merged-data', { signal })
-    .then(({ data: result }) => {
-      if (signal?.aborted) return;
-      setData(result.data);
-      setWarning(result.warning);
-    })
-    .catch((err) => {
-      if (!signal?.aborted) {
-        setError(detail(err, 'Unable to refresh records. Check the backend connection.'));
-      }
-    })
-    .finally(() => {
-      if (!signal?.aborted) {
-        setLoading(false);
-        setIsRefreshing(false);
-      }
-    });
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    setError(null);
-    await fetchData();
-  };
-
-  const handleSync = async () => {
-    try {
-      setIsSyncing(true);
-      setSyncMessage('');
-      setError(null);
-      const response = await api.post('/sync-data');
-      setSyncMessage(response.data.message || 'Sync successful!');
-      await fetchData();
-    } catch (err) {
-      setError(detail(err, 'Failed to sync data with the backend.'));
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
-  const handleFileUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    const formData = new FormData();
-    formData.append('file', file);
-
-    try {
-      setIsSyncing(true);
-      setSyncMessage('');
-      setError(null);
-      const response = await api.post('/upload-csv', formData);
-      setSyncMessage(response.data.message || 'Upload successful!');
-      await fetchData();
-    } catch (err) {
-      setError(detail(err, 'Failed to upload CSV.'));
-    } finally {
-      setIsSyncing(false);
-      e.target.value = null;
-    }
-  };
-
-  const fetchLogs = async () => {
-    try {
-      const res = await api.get('/logs');
-      setLogs(res.data.logs);
-      setLogsOpen(true);
-    } catch {
-      setError('Failed to fetch logs');
-    }
-  };
+export default function App() {
+  const input = useRef()
+  const [snapshot, setSnapshot] = useState(null)
+  const [busy, setBusy] = useState('load')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [preview, setPreview] = useState(null)
+  const [logs, setLogs] = useState(null)
+  const [stale, setStale] = useState(false)
+  const locked = Boolean(busy)
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetchData(controller.signal);
-    return () => controller.abort();
-  }, []);
+    const controller = new AbortController()
+    api.get('/get-merged-data', { signal: controller.signal })
+      .then(res => { if (!controller.signal.aborted) setSnapshot(res.data) })
+      .catch(() => { if (!controller.signal.aborted) setError('Unable to load users. Check your connection and refresh.') })
+      .finally(() => { if (!controller.signal.aborted) setBusy('') })
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
-    if (!syncMessage) return;
-    const timer = setTimeout(() => setSyncMessage(''), 5000);
-    return () => clearTimeout(timer);
-  }, [syncMessage]);
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 6000)
+    return () => clearTimeout(timer)
+  }, [notice])
 
-  const getSourceBadgeClass = (source) => {
-    if (source.includes('Both')) return 'badge badge-both';
-    if (source.includes('Database')) return 'badge badge-db';
-    return 'badge badge-api';
-  };
+  async function run(action, file) {
+    setBusy(action)
+    setNotice('')
+    setError('')
+    let refreshing = false
+    try {
+      if (action === 'logs') {
+        setLogs((await api.get('/logs')).data.logs)
+        return
+      }
+      if (action === 'preview') {
+        if (file.size > 5 * 1024 * 1024) {
+          setError('Choose a CSV file up to 5 MiB.')
+          return
+        }
+        const result = await api.post('/preview-csv', form(file))
+        setPreview({ ...result.data, file })
+        return
+      }
+      if (action === 'sync' || action === 'import') {
+        const result = action === 'sync' ? await api.post('/sync-data') :
+          await api.post('/upload-csv', form(preview.file))
+        setPreview(null)
+        setNotice(result.data.message)
+      }
+      refreshing = true
+      setBusy('refresh')
+      setSnapshot((await api.get('/get-merged-data')).data)
+      setStale(false)
+    } catch (err) {
+      if (refreshing) setStale(true)
+      const detail = err.response?.data?.detail
+      setError(typeof detail === 'string' ? detail : refreshing ?
+        'Refresh failed. Displayed data may be out of date.' : 'Request failed. Check your connection and try again.')
+    } finally {
+      setBusy('')
+    }
+  }
 
-  return (
-    <div className="dashboard-container">
-      <div className="header">
-        <div>
-          <h1 className="title">Multi-System Integration</h1>
-          <p className="subtitle">Data merged from external API and local SQLite DB</p>
-        </div>
-        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-          <input 
-            type="file" 
-            accept=".csv" 
-            ref={fileInputRef} 
-            style={{ display: 'none' }} 
-            onChange={handleFileUpload} 
-          />
-          <button 
-            className="btn-secondary" 
-            onClick={() => fileInputRef.current.click()}
-            disabled={loading || isRefreshing || isSyncing}
-          >
-            Upload CSV
-          </button>
-          <button 
-            className="btn-secondary" 
-            onClick={fetchLogs}
-          >
-            View Logs
-          </button>
-          <button 
-            className="btn-sync" 
-            onClick={handleSync}
-            disabled={loading || isRefreshing || isSyncing}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight: "6px"}}>
-              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
-              <path d="M21 3v5h-5"></path>
-            </svg>
-            {isSyncing ? 'Syncing...' : 'Sync Data'}
-          </button>
-          <button 
-            className="btn-refresh" 
-            onClick={handleRefresh}
-            disabled={loading || isRefreshing || isSyncing}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight: "6px"}}>
-              <path d="M21 2v6h-6"></path>
-              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
-              <path d="M3 3v5h5"></path>
-            </svg>
-            {isRefreshing ? 'Refreshing...' : 'Refresh'}
-          </button>
-        </div>
-      </div>
+  const offline = snapshot?.api_available === false
+  const status = stale ? 'Refresh failed' : !snapshot ? (locked ? 'Connecting' : 'Disconnected') :
+    offline ? 'Saved data only' : 'API connected'
+  const alert = error && <div role="alert" className="alert error">{error}</div>
+  const closePreview = () => { setPreview(null); setError('') }
 
-      {syncMessage && (
-        <div className="success-banner">
-          {syncMessage}
-        </div>
-      )}
-
-      {warning && <p role="status">{warning}</p>}
-      {error && <p role="alert" className="error-text">{error}</p>}
-
-      {loading ? (
-        <div className="state-container">
-          <div className="spinner"></div>
-          <p>Loading integrated data...</p>
-        </div>
-      ) : (
-        <div className="table-wrapper">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Domain</th>
-                <th>Data Source</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((user) => (
-                <tr key={user.id}>
-                  <td>{user.id}</td>
-                  <td>{user.name}</td>
-                  <td>{user.email}</td>
-                  <td>{user.domain || '-'}</td>
-                  <td>
-                    <span className={getSourceBadgeClass(user.source)}>
-                      {user.source}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-              {data.length === 0 && !error && !warning && (
-                <tr>
-                  <td colSpan="5" style={{ textAlign: 'center', padding: '2rem' }}>
-                    No data available. Click "Sync Data" or upload a CSV to seed database.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {logsOpen && (
-        <div className="modal-overlay" onClick={() => setLogsOpen(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>System Logs</h3>
-              <button className="btn-secondary" onClick={() => setLogsOpen(false)} style={{ padding: '0.25rem 0.75rem' }}>Close</button>
-            </div>
-            <div className="logs-container">
-              {logs.length === 0 ? (
-                <p style={{ color: 'var(--text-secondary)' }}>No logs available yet.</p>
-              ) : (
-                logs.map((log, i) => (
-                  <div key={i} className={`log-entry log-${log.level.toLowerCase()}`}>
-                    <span className="log-time">{new Date(log.timestamp).toLocaleTimeString()}</span>
-                    <span className="log-level">[{log.level}]</span>
-                    <span className="log-msg">{log.message}</span>
-                  </div>
-                ))
-              )}
-            </div>
+  return <>
+    <nav><div className="wrap">
+      <span className="brand"><Icon name="layers" size={27} />Integration Hub</span>
+      <span className={'status ' + (offline || stale || !snapshot ? 'muted' : '')}>{status}</span>
+      <button disabled={locked} onClick={() => run('logs')}><Icon name="logs" />System logs</button>
+    </div></nav>
+    <main className="wrap">
+      <header>
+        <div><h1>User directory</h1>
+          <div className="stamp"><Icon name="clock" size={15} />
+            {snapshot?.last_sync ? 'Last sync · ' + date(snapshot.last_sync) :
+              snapshot ? 'No successful sync recorded' : 'Last sync unavailable'}
           </div>
         </div>
-      )}
-    </div>
-  );
+        <div className="actions">
+          <button title="Refresh" aria-label="Refresh" disabled={locked} onClick={() => run('refresh')}>
+            <Icon name="refresh" spin={busy === 'refresh'} /></button>
+          <input ref={input} type="file" hidden accept=".csv" onChange={event => {
+            const file = event.target.files[0]
+            event.target.value = ''
+            if (file) run('preview', file)
+          }} />
+          <button disabled={locked} onClick={() => input.current.click()}>
+            <Icon name="upload" />{busy === 'preview' ? 'Checking…' : 'Upload CSV'}</button>
+          <button className="primary" disabled={locked} onClick={() => run('sync')}>
+            <Icon name="sync" spin={busy === 'sync'} />{busy === 'sync' ? 'Syncing…' : 'Sync data'}</button>
+        </div>
+      </header>
+      {notice && <div className="alert success" role="status">{notice}</div>}
+      {snapshot?.warning && <div className="alert warning" role="status">{snapshot.warning}</div>}
+      {!preview && alert}
+      <Directory data={snapshot?.data ?? empty} loading={busy === 'load'} offline={offline} />
+    </main>
+    {preview && <Modal title="Preview CSV" locked={locked} close={closePreview}>
+      <p>{preview.file.name} · Showing {preview.rows.length} of {preview.total} records</p>
+      <div className="sample">{preview.rows.map(row =>
+        <div key={row.id}><b>#{row.id} · {row.name}</b><span>{row.email}</span></div>)}</div>
+      <p>{preview.inserted} new · {preview.updated} updates · {preview.unchanged} unchanged</p>
+      {alert}
+      <div className="actions">
+        <button disabled={locked} onClick={closePreview}>Cancel</button>
+        <button className="primary" disabled={locked} onClick={() => run('import')}>
+          {locked ? 'Importing…' : 'Import CSV'}</button>
+      </div>
+    </Modal>}
+    {logs && <Modal title="System logs" close={() => setLogs(null)}>
+      {!logs.length && <p>No recent activity.</p>}
+      {logs.map((log, i) => <div className="log" key={i}>
+        <small>{date(log.timestamp)} · {log.level}</small>{log.message}
+      </div>)}
+    </Modal>}
+  </>
 }
-
-export default App;

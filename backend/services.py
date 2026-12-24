@@ -1,6 +1,7 @@
 import csv
 import re
 import time
+from datetime import datetime, timezone
 from io import StringIO
 
 import requests
@@ -87,7 +88,7 @@ def parse_csv(content):
         raise HTTPException(422, "Expected a valid UTF-8 CSV file.") from None
 
 
-def upsert_users(db, users, source):
+def upsert_users(db, users, source, *, preview=False):
     """Serialize SQLite writers so conflict checks and writes see the same state."""
     inserted = updated = 0
     try:
@@ -123,6 +124,11 @@ def upsert_users(db, users, source):
             user.email = values["email"]
             user.domain = values["domain"]
             updated += 1
+        if preview:
+            db.rollback()
+            return inserted, updated
+        if source == "API":
+            db.merge(models.SyncState(id=1, completed_at=datetime.now(timezone.utc).isoformat()))
         db.commit()
     except HTTPException:
         db.rollback()
