@@ -130,3 +130,31 @@ class DashboardTest(unittest.TestCase):
             result = self.client.options("/sync-data", headers={
                 "Origin": origin, "Access-Control-Request-Method": "POST"})
             self.assertEqual(result.status_code, status)
+
+    def test_preview_is_non_persistent_and_rechecks_conflicts(self):
+        def preview(data):
+            return self.client.post("/preview-csv", files={"file": ("users.csv", data)})
+
+        batch = HEADER + b"".join(f"{i},Name,user{i}@x.io\n".encode() for i in range(1, 8))
+        result = preview(batch).json()
+        self.assertEqual((result["total"], result["inserted"], len(result["rows"])), (7, 7, 5))
+        with Session() as db:
+            self.assertEqual(db.query(models.User).count(), 0)
+            self.assertEqual(db.query(models.ImportSource).count(), 0)
+        self.assertEqual(preview(HEADER).status_code, 422)
+        self.sync()
+        self.assertEqual(self.upload(batch).status_code, 409)
+        self.assertEqual(preview(batch).status_code, 409)
+
+    def test_sync_time_survives_failures_and_uploads(self):
+        self.assertIsNone(self.merged()["last_sync"])
+        self.sync()
+        stamp = self.merged()["last_sync"]
+        self.assertTrue(stamp.endswith("+00:00"))
+        self.upload(HEADER + b"2,Local,l@x.io")
+        self.get.return_value.json.return_value = [dict(USER, id=2)]
+        self.assertEqual(self.sync().status_code, 409)
+        self.get.return_value.json.return_value = []
+        result = self.merged()
+        self.assertFalse(result["api_available"])
+        self.assertEqual(result["last_sync"], stamp)
