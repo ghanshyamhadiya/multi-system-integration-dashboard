@@ -1,8 +1,18 @@
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000',
+})
+
+function detail(err, fallback) {
+  const message = err.response?.data?.detail
+  return typeof message === 'string' ? message : fallback
+}
+
 function App() {
   const [data, setData] = useState([]);
+  const [warning, setWarning] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -13,23 +23,27 @@ function App() {
   const [logs, setLogs] = useState([]);
   const fileInputRef = useRef(null);
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await axios.get('http://localhost:8000/get-merged-data');
-      setData(response.data.data);
-    } catch (err) {
-      console.error('Error fetching data:', err);
-      setError('Failed to fetch data from the server. Ensure the backend is running.');
-    } finally {
-      setLoading(false);
-      setIsRefreshing(false);
-    }
-  };
+  const fetchData = (signal) => api.get('/get-merged-data', { signal })
+    .then(({ data: result }) => {
+      if (signal?.aborted) return;
+      setData(result.data);
+      setWarning(result.warning);
+    })
+    .catch((err) => {
+      if (!signal?.aborted) {
+        setError(detail(err, 'Unable to refresh records. Check the backend connection.'));
+      }
+    })
+    .finally(() => {
+      if (!signal?.aborted) {
+        setLoading(false);
+        setIsRefreshing(false);
+      }
+    });
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
+    setError(null);
     await fetchData();
   };
 
@@ -38,15 +52,13 @@ function App() {
       setIsSyncing(true);
       setSyncMessage('');
       setError(null);
-      const response = await axios.post('http://localhost:8000/sync-data');
+      const response = await api.post('/sync-data');
       setSyncMessage(response.data.message || 'Sync successful!');
       await fetchData();
     } catch (err) {
-      console.error('Error syncing data:', err);
-      setError('Failed to sync data with the backend.');
+      setError(detail(err, 'Failed to sync data with the backend.'));
     } finally {
       setIsSyncing(false);
-      setTimeout(() => setSyncMessage(''), 5000);
     }
   };
 
@@ -61,35 +73,38 @@ function App() {
       setIsSyncing(true);
       setSyncMessage('');
       setError(null);
-      const response = await axios.post('http://localhost:8000/upload-csv', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      const response = await api.post('/upload-csv', formData);
       setSyncMessage(response.data.message || 'Upload successful!');
       await fetchData();
     } catch (err) {
-      console.error('Error uploading CSV:', err);
-      setError(err.response?.data?.detail || 'Failed to upload CSV.');
+      setError(detail(err, 'Failed to upload CSV.'));
     } finally {
       setIsSyncing(false);
       e.target.value = null;
-      setTimeout(() => setSyncMessage(''), 5000);
     }
   };
 
   const fetchLogs = async () => {
     try {
-      const res = await axios.get('http://localhost:8000/logs');
+      const res = await api.get('/logs');
       setLogs(res.data.logs);
       setLogsOpen(true);
-    } catch (e) {
-      console.error(e);
+    } catch {
       setError('Failed to fetch logs');
     }
   };
 
   useEffect(() => {
-    fetchData();
+    const controller = new AbortController();
+    fetchData(controller.signal);
+    return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!syncMessage) return;
+    const timer = setTimeout(() => setSyncMessage(''), 5000);
+    return () => clearTimeout(timer);
+  }, [syncMessage]);
 
   const getSourceBadgeClass = (source) => {
     if (source.includes('Both')) return 'badge badge-both';
@@ -157,15 +172,13 @@ function App() {
         </div>
       )}
 
-      {loading && !isRefreshing ? (
+      {warning && <p role="status">{warning}</p>}
+      {error && <p role="alert" className="error-text">{error}</p>}
+
+      {loading ? (
         <div className="state-container">
           <div className="spinner"></div>
           <p>Loading integrated data...</p>
-        </div>
-      ) : error ? (
-        <div className="state-container">
-          <div className="error-text">{error}</div>
-          <button className="btn-refresh" onClick={fetchData}>Try Again</button>
         </div>
       ) : (
         <div className="table-wrapper">
@@ -193,7 +206,7 @@ function App() {
                   </td>
                 </tr>
               ))}
-              {data.length === 0 && (
+              {data.length === 0 && !error && !warning && (
                 <tr>
                   <td colSpan="5" style={{ textAlign: 'center', padding: '2rem' }}>
                     No data available. Click "Sync Data" or upload a CSV to seed database.
