@@ -76,6 +76,14 @@ jobs:
           docker compose exec -T hub test -s /tmp/restore.db
       - name: Validate Caddy configuration
         run: docker run --rm -e HUB_DOMAIN=example.org -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+      - name: Check publication and digest pull against a temporary registry
+        run: |
+          registry=$(docker run --rm -d -p 127.0.0.1:5088:5000 registry:2)
+          trap 'docker stop "$registry"' EXIT
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5088/v2/
+          image=$(bash deploy/publish.sh 127.0.0.1:5088/test/hub "$GITHUB_SHA")
+          [[ "$image" =~ ^127\.0\.0\.1:5088/test/hub@sha256:[0-9a-f]{64}$ ]]
+          test "$(docker image inspect --format '{{.Id}}' "$image")" = "$(docker image inspect --format '{{.Id}}' integration-hub:local)"
       - name: Container diagnostics
         if: failure()
         run: docker compose logs --tail=100
@@ -87,10 +95,7 @@ jobs:
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
-          docker tag integration-hub:local "$repo:$GITHUB_SHA"
-          docker push "$repo:$GITHUB_SHA"
-          image=$(docker inspect --format='{{index .RepoDigests 0}}' "$repo:$GITHUB_SHA")
-          [[ "$image" == "$repo@sha256:"* ]]
+          image=$(bash deploy/publish.sh "$repo" "$GITHUB_SHA")
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "HUB_IMAGE=$image" >> "$GITHUB_STEP_SUMMARY"
 

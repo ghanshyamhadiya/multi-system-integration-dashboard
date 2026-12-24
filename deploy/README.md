@@ -40,7 +40,7 @@ Before restoring to a used volume, move the stopped database and its sidecars in
 
 ## Delivery
 
-The GitHub Actions workflow runs the backend and frontend suites and a production-mode HTTPS browser test, builds a container, probes the dashboard and authentication boundary, recreates the container to check storage, and validates the Caddy configuration. Only a passing push to main publishes to GitHub Container Registry. Configure repository package write access. The job summary contains the immutable image reference.
+The GitHub Actions workflow runs the backend and frontend suites and a production-mode HTTPS browser test, builds a container, probes the dashboard and authentication boundary, recreates the container to check storage, and validates the Caddy configuration. The same publish script runs against a temporary registry on the CI runner, verifies a pull by manifest digest and compares the result to the tested local image. Only a passing push to main publishes to GitHub Container Registry. Configure repository package write access. The job summary contains the immutable image reference.
 
 Subsequent deployment is opt-in. Protect the GitHub production environment with review and main-only deployment rules. Set environment secrets `DEPLOY_TARGET` (user@host), `DEPLOY_KEY` (dedicated private key) and `DEPLOY_KNOWN_HOSTS` (independently verified host keys). Then set repository variable `ENABLE_DEPLOY=true`. Use a restricted deployment account. Update host configuration files separately if the proxy, Compose or release script changes.
 
