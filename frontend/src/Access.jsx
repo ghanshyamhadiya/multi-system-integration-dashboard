@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, message } from './api'
-import Icon from './Icon'
+import { Brand, Orbit } from './Brand'
 
 const local = seconds => new Date(seconds * 1000).toLocaleString()
 
@@ -20,11 +20,12 @@ export function Login({ enter }) {
     }
   }
   return <main className="signin">
+    <aside><Brand /><Orbit /><div className="posterText">One directory<span>.</span><br />Every source<span>.</span></div></aside>
     <form className="panel" onSubmit={login}>
-      <span className="brand"><Icon name="layers" size={28} />Integration Hub</span>
-      <h1>Sign in</h1>
-      <label>Username<input required name="username" autoComplete="username" maxLength={40} /></label>
-      <label>Password<input required name="password" type="password" autoComplete="current-password" maxLength={256} /></label>
+      <Brand />
+      <div><h1>Sign in<span>.</span></h1><p>Use your workspace account to continue.</p></div>
+      <label>Username<input required name="username" placeholder="Your username" autoComplete="username" maxLength={40} /></label>
+      <label>Password<input required name="password" placeholder="Your password" type="password" autoComplete="current-password" maxLength={256} /></label>
       {error && <div className="alert error" role="alert">{error}</div>}
       <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
     </form>

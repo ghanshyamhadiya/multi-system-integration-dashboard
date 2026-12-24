@@ -46,10 +46,12 @@ export default function Directory({ data, loading, offline }) {
       {Object.entries(sources).map(([key, label]) =>
         <button key={key} className={'metric ' + key} aria-pressed={source === key}
           onClick={() => filter(source === key ? 'All' : key)}>
-          <span className="tile"><Icon name={key} size={22} /></span>
+          <span className="tile"><Icon name={key} size={20} /></span>
           <span>{offline && key === 'Database' ? 'Saved users' : label}
-            <strong>{loading || (offline && ['Both','API'].includes(key)) ? '—' : counts[key].toLocaleString()}</strong>
+            <strong key={counts[key]}>{loading || (offline && ['Both','API'].includes(key)) ? '—' : counts[key].toLocaleString()}</strong>
           </span>
+          <svg className="ruler" viewBox="0 0 90 18" aria-hidden="true">{Array.from({ length: 18 }, (_, i) =>
+            <path key={i} d={`M${i * 5 + 1} 18l4 -16`} strokeWidth="2" stroke={i < Math.round(18 * counts[key] / data.length) ? "currentColor" : "var(--tick)"} />)}</svg>
         </button>)}
     </section>
     <section className="panel" aria-label="User records" aria-busy={loading}>
@@ -80,12 +82,12 @@ export default function Directory({ data, loading, offline }) {
           </th>)}</tr></thead>
         <tbody>{visible.map(user => <tr key={user.id}>
           <td className="id">{user.id}</td>
-          <td className="person"><span className={'avatar tone' + user.id % 5} aria-hidden="true">
+          <td className="person"><span className="avatar" aria-hidden="true">
             {(user.name || '?').split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()}
           </span>{user.name || 'Unnamed'}</td>
           <td className="email">{user.email}</td>
           <td className="domain">{user.domain || '—'}</td>
-          <td className="origin"><span className={'badge ' + user.source}>{user.source}</span></td>
+          <td className="origin"><span className={'badge ' + user.source}><Icon name={user.source} size={14} />{user.source}</span></td>
         </tr>)}</tbody>
       </table>
       {!rows.length && <div className="empty" role="status">

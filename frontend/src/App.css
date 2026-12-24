@@ -1,59 +1,60 @@
-.wrap { width: min(1180px, 92%); margin: auto }
-nav { background: #10213e; color: white }
+.wrap { width: min(1192px, 92%); margin: auto }
+nav { background: white; border-bottom: 1px solid var(--line) }
 nav .wrap, .brand, .status, header, .actions, .stamp, .tools, footer, footer div, footer label {
   display: flex; align-items: center; gap: 10px;
 }
-nav .wrap { height: 66px; gap: 24px }
-.brand { margin-right: auto; font-size: 19px; font-weight: 650; letter-spacing: -.5px }
-.brand svg { color: #7cb6ff; stroke-width: 2.2 }
-nav button { color: #eef4ff; border-color: #485775; background: transparent; min-height: 34px; font-size: 13px }
-nav button:not(:disabled):hover { background: #223a60 }
-.status { color: #d8e5fa; font-size: 13px }
-.status::before, .badge::before { content: ''; width: 7px; height: 7px; background: currentColor; border-radius: 50% }
-.status::before { background: #4edcb0; box-shadow: 0 0 0 4px #43d8a91c }
-.status.muted::before { background: #fdc568; box-shadow: none }
-main.wrap { padding: 34px 0 60px }
-header { justify-content: space-between; margin-bottom: 24px }
-h1 { font-size: 32px; line-height: 1.25; letter-spacing: -1px; font-weight: 680 }
-.stamp { margin-top: 6px; font-size: 13px; color: var(--muted); gap: 6px }
-.actions button:first-child[aria-label] { padding: 0; width: 40px }
-.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px }
-.All { --accent: #245ad6; --soft: #eaf1ff }
-.API { --accent: #6b43bf; --soft: #f2ecff }
-.Database { --accent: #066b9b; --soft: #e3f4fd }
-.Both { --accent: #08765a; --soft: #def7ec }
-.metric, .panel { background: white; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow) }
-.metric { padding: 21px; gap: 16px; justify-content: flex-start; text-align: left; color: var(--muted); font-size: 13px }
-.metric[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 .5px var(--accent) }
-.metric strong { display: block; color: #10213e; font-size: 29px; line-height: 1.2; margin-top: 3px; letter-spacing: -.8px }
-.tile { background: var(--soft); color: var(--accent); padding: 12px; display: grid; border-radius: 12px }
+nav .wrap { height: 72px; gap: 24px }
+.brand { margin-right: auto; font: 700 21px var(--display); letter-spacing: -1px }
+.brand img { width: 34px; height: 34px }
+.status { font-size: 12px; font-weight: 650 }
+.status::before { content: ''; width: 7px; height: 7px; background: #282825; box-shadow: 0 0 0 4px #eaeae6; border-radius: 50% }
+.status.muted::before { background: var(--orange); box-shadow: 0 0 0 4px #ffeadf }
+nav .profile { border: 0; border-left: 1px solid var(--line); border-radius: 0; padding: 0 0 0 20px; gap: 8px }
+.profile b { max-width: 130px; overflow: hidden; text-overflow: ellipsis; font-size: 13px }
+.profile span { width: 31px; line-height: 31px; background: #222; color: white; border-radius: 50%; font-size: 11px }
+main.wrap { padding: 36px 0 60px }
+header { justify-content: space-between; margin-bottom: 26px }
+h1, h2, h3 { font-family: var(--display); letter-spacing: -.05em }
+h1 { font-size: clamp(34px, 3.4vw, 48px); line-height: 1.07; font-weight: 650 }
+h1 span, .posterText span { color: var(--orange) }
+.stamp { margin-top: 10px; font-size: 12px; color: var(--muted); gap: 6px; font-weight: 550 }
+.actions button:first-child[aria-label] { padding: 0; width: 42px }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; margin-bottom: 24px }
+.API { --accent: #4a4945; --soft: #f2f1ed }
+.Database { --accent: #343434; --soft: #ececea }
+.Both { --accent: #9c3707; --soft: #ffebde }
+.metric, .panel { background: white; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow) }
+.metric { position: relative; padding: 19px 22px; justify-content: flex-start; text-align: left; color: var(--muted); font-size: 13px; --tick: #e2e1dd }
+.metric strong { display: block; color: #191917; font: 600 38px/1 var(--display); margin-top: 14px; letter-spacing: -.055em }
+.metric[aria-pressed=true], button.metric[aria-pressed=true]:hover { color: #eee; background: #1c1c1b; border-color: #1c1c1b; --tick: #50504c }
+.metric[aria-pressed=true] strong { color: white }
+.tile { position: absolute; top: 18px; right: 18px; display: grid; color: #62625f }
+.metric[aria-pressed=true] .tile { color: var(--orange) }
+.ruler { position: absolute; bottom: 21px; right: 19px; width: min(32%, 88px); color: #696965 }
+.metric[aria-pressed=true] .ruler { color: var(--orange) }
 .panel { overflow: hidden }
 .tools { padding: 20px; gap: 12px }
 .search { color: var(--muted); width: min(365px, 45%); font-weight: 400 }
-.search input { min-width: 0; width: 100%; outline: none; border: none; background: transparent; color: #162640 }
-input::placeholder { color: #65758c }
+.search input { min-width: 0; width: 100%; outline: none; border: none; background: transparent; color: #20201e }
+input::placeholder { color: #595956 }
 .export { margin-left: auto }
 .mobileOrder { display: none }
 table { width: 100%; border-collapse: collapse; text-align: left; table-layout: fixed }
-th, td { border-top: 1px solid #e7ecf3; padding: 0 20px; overflow-wrap: anywhere }
-th { background: #f7f9fc; width: 24% }
+th, td { border-top: 1px solid #ebeae7; padding: 0 20px; overflow-wrap: anywhere }
+th { background: #f6f5f2; width: 24% }
 th:first-child { width: 10% }
 th:nth-child(3) { width: 30% }
 th:nth-child(4) { width: 20% }
 th:last-child { width: 16% }
-th button { padding: 0; border: none; box-shadow: none; background: transparent; font-size: 13px; color: var(--muted); height: 44px; gap: 6px }
-th svg { color: #889ab2 }
-th:not([aria-sort=none]) button, th:not([aria-sort=none]) svg { color: var(--blue) }
-tbody tr:hover { background: #f8fbff }
-td { height: 60px; padding-block: 10px; color: #435672 }
-.id { font-variant-numeric: tabular-nums; color: var(--muted) }
-.person { font-weight: 600; color: #1c2c46 }
-.avatar { display: inline-grid; vertical-align: middle; place-items: center; border-radius: 50%; width: 32px; height: 32px; margin-right: 10px; font-size: 12px; background: #e4edff; color: #3456ab }
-.tone1 { background: #e9e6fc; color: #6949b3 }
-.tone2 { background: #daf4ee; color: #136c62 }
-.tone3 { background: #ffebdf; color: #a84d26 }
-.tone4 { background: #fbe6f1; color: #98386a }
-.badge { display: inline-flex; align-items: center; gap: 7px; border-radius: 24px; padding: 4px 11px; background: var(--soft); color: var(--accent); font-size: 12px; font-weight: 600 }
+th button { padding: 0; border: none; box-shadow: none; background: transparent; font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); height: 44px; gap: 6px }
+th svg { color: #8b8b87 }
+th:not([aria-sort=none]) button, th:not([aria-sort=none]) svg { color: #ab3c09 }
+tbody tr:hover { background: #f6f5f2 }
+td { height: 56px; padding-block: 10px; color: #595956 }
+.id { font: 12px var(--mono); color: var(--muted) }
+.person { font-weight: 600; color: #20201e }
+.avatar { display: inline-grid; vertical-align: middle; place-items: center; border-radius: 50%; width: 32px; height: 32px; border: 1px solid #e6e4df; margin-right: 10px; font-size: 12px; background: #f6f5f2; color: #595956 }
+.badge { display: inline-flex; align-items: center; gap: 7px; border-radius: 6px; padding: 4px 9px; background: var(--soft); color: var(--accent); font-size: 12px; font-weight: 600 }
 footer { padding: 16px 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; gap: 22px }
 footer span { margin-right: auto }
 footer select, footer button { min-height: 32px; padding: 0 7px }
@@ -63,16 +64,17 @@ footer select, footer button { min-height: 32px; padding: 0 7px }
 .error { background: #ffebeb; color: #9a2331 }
 .warning { background: #fff1d4; color: #824808 }
 dialog { color: inherit; border: none; padding: 24px; width: min(520px, 94vw); max-height: 85dvh; border-radius: 16px; overflow-wrap: anywhere }
-dialog::backdrop { background: #09193788 }
+dialog::backdrop { background: #17171388 }
 dialog header { margin-bottom: 12px }
 dialog header button { min-height: 32px; padding: 6px }
 dialog p { margin: 16px 0; color: var(--muted) }
 dialog .actions { justify-content: flex-end }
-.sample { background: #f6f8fc; border-radius: 10px }
+.sample { background: #f6f5f2; border-radius: 10px }
 .sample div, .log { display: grid; padding: 10px 14px; border-bottom: 1px solid var(--line) }
 .sample span, small { color: var(--muted) }
 @media (max-width: 950px) {
-  .metric { padding: 16px 10px; gap: 10px }
+  .metric { padding: 16px 14px; gap: 8px }
+  .ruler { width: 50px }
   .tile { padding: 8px }
   th, td { padding-inline: 10px }
   .avatar { display: none }
@@ -106,7 +108,7 @@ dialog .actions { justify-content: flex-end }
 @media (max-width: 560px) {
   nav .wrap { height: 74px; display: grid; grid-template-columns: 1fr auto; gap: 0; padding: 9px 0 }
   .brand { font-size: 16px; gap: 6px }
-  .status { font-size: 12px; padding-left: 5px }
+  .status { font-size: 11px; padding-left: 4px }
   nav button { grid-area: 1/2/3/3; padding: 0 9px }
   footer span { width: 100% }
 }
@@ -115,14 +117,10 @@ dialog .actions { justify-content: flex-end }
   .actions { font-size: 12px; gap: 5px }
 }
 
-.signin { display: grid; place-items: center; min-height: 100dvh; padding: 16px; background: linear-gradient(155deg,#10213e 35%,#223f75) }
-.signin form { width: min(400px,100%); padding: clamp(20px, 5vw, 36px) }
-.signin .brand { color: var(--blue); margin-bottom: 15px }
-.signin .brand svg { color: inherit }
 .signin form, .profileMenu, .admin form { display: grid; gap: 16px }
 .signin label, .admin label { display: grid; font-weight: 550; gap: 6px }
 .signin input, .admin input:not([type=checkbox]) {
-  border: 1px solid #c7d2e3; color: inherit; border-radius: 8px; padding: 10px; width: 100%; min-width: 0;
+  border: 1px solid #d4d3ce; color: inherit; border-radius: 8px; padding: 10px; width: 100%; min-width: 0;
 }
 .admin .member { border-top: 1px solid var(--line); padding: 16px 0; gap: 8px; grid-template-columns: 1fr 1fr; align-items: center }
 .member label { display: flex; justify-content: center }
@@ -130,3 +128,42 @@ dialog .actions { justify-content: flex-end }
 .profileMenu p { margin: 0 }
 .admin h3 { margin: 18px 0 10px }
 .admin .alert { position: sticky; top: 0; z-index: 1 }
+
+.signin { display: grid; min-height: 100dvh; background: #fff; grid-template-columns: 51% 49%; padding: 16px }
+.signin aside { position: relative; isolation: isolate; overflow: hidden; border-radius: 24px; background: #171716; color: white; padding: clamp(26px, 3vw, 56px); display: flex; flex-direction: column; justify-content: space-between }
+.signin aside::before { content:''; position:absolute; inset:0; background-image: radial-gradient(#ffffff26 .7px,transparent 1px); background-size: 18px 18px; z-index:-2 }
+.orbit { position: absolute; width: min(100%, 69vh); left: 50%; top: 45%; translate: -50% -50%; z-index: -1 }
+.posterText { font: 600 clamp(36px, 4.4vw, 78px)/.98 var(--display); letter-spacing: -.065em }
+.signin form.panel { align-self: center; justify-self: center; width: min(78%, 380px); padding: 6px; border: none; box-shadow: none; gap: 23px; border-radius: 0 }
+.signin form .brand { display: none }
+.signin form p { color: var(--muted); margin-top: 12px }
+.signin input { padding: 14px; font-size: 15px; font-weight: 500 }
+.signin button { min-height: 48px }
+.signin .alert { margin: 0 }
+@media (max-width: 760px) {
+  .signin { display: flex; flex-direction: column; padding: 10px; gap: 28px }
+  .signin aside { min-height: 165px; height: 27dvh; padding: 22px; border-radius: 16px }
+  .signin aside .brand { font-size: 17px }
+  .posterText { font-size: 30px }
+  .orbit { width: min(68%, 300px); left: 83%; top: 54% }
+  .signin form.panel { width: min(95%, 420px); margin-bottom: 38px }
+  .ruler { bottom: 13px; right: 12px; width: 44px }
+  .tile { top: 6px; right: 5px }
+  .tile svg { width: 16px }
+  .profile b { display: none }
+  nav .profile { padding-left: 10px; border: none }
+  h1 { font-size: 33px }
+  .admin .member { grid-template-columns: minmax(0,1fr) minmax(0,1fr) }
+  .member button, .member select { font-size: 12px; padding: 5px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbit { animation: turn 90s linear infinite }
+  @keyframes turn { to { rotate: 360deg } }
+  dialog[open], .alert, .signin form, .metric strong, tbody tr { animation: enter .25s ease-out both }
+  @keyframes enter { from { opacity: 0; transform: translateY(5px) } }
+  .metric:hover { transform: translateY(-2px) }
+  .metric:hover .tile { transform: scale(1.08) }
+  .tile, button, tbody tr { transition: transform .2s, color .18s, background-color .18s, border-color .18s }
+  button:not(:disabled):active { transform: scale(.975) }
+  .ruler path { transition: stroke .3s }
+}

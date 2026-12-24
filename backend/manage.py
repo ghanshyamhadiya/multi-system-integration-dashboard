@@ -5,6 +5,7 @@ from getpass import getpass
 from sqlalchemy import text
 
 import database
+import migrate
 from auth import NewAccount, hasher, record, revoke
 from models import Account
 
@@ -21,7 +22,7 @@ def main():
         data = NewAccount(username=args.username.lower(), password=password, role="admin")
     except ValueError:
         parser.error("Use 3–40 letters, digits, dots, underscores or hyphens and a 15–256 character password.")
-    database.Base.metadata.create_all(database.engine)
+    migrate.upgrade(database.engine)
     with database.SessionLocal() as db:
         db.execute(text("BEGIN IMMEDIATE"))
         account = db.get(Account, data.username)

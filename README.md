@@ -111,9 +111,22 @@ flowchart LR
 
 ## Getting Started
 
+### Docker quick start
+
+Use Docker Compose v2 from the repository root. The image includes the dashboard, local fonts, API and schema migrations.
+
+```sh
+docker compose up --build -d --wait
+docker compose exec hub python manage.py bootstrap owner
+```
+
+Open [localhost:8080](http://localhost:8080). Bootstrap prompts for a password on the first run only. The local Compose project uses a new named volume. Existing SQLite files outside the container are separate. Stop with `docker compose down` and keep the volume.
+
+For HTTPS hosting, existing database upgrades, release automation and rollback, follow the [deployment guide](deploy/README.md). For development without Docker, use the steps below.
+
 ### Prerequisites
 
-- Python 3.10+ with `pip`
+- Python 3.12 with `pip`
 - Node.js and npm (a version supported by Vite 8)
 - Internet access (the backend calls `jsonplaceholder.typicode.com`)
 
@@ -202,7 +215,7 @@ Open `http://localhost:5173` and sign in with your bootstrap account.
 
 ### Tests
 
-From `backend`, install the normal dependencies plus `python -m pip install httpx`, then run `python -m unittest -v`. Tests use in-memory SQLite and mock the upstream HTTP call. From `frontend`, run `npm ci`, `node --test src/directory.test.js`, `npm run lint` and `npm run build`.
+From `backend`, run `python -m pip install -r requirements-test.txt`, then run `python -m unittest -v`. Tests use in-memory SQLite and mock the upstream HTTP call. From `frontend`, run `npm ci`, `node --test src/directory.test.js`, `npm run lint` and `npm run build`.
 
 ## API Reference
 
@@ -268,6 +281,7 @@ multi-system-integration-dashboard/
 - [x] Authentication and role-based access
 - [x] Scheduled sync jobs (interval timer) and audit history
 - [ ] Additional external systems as data sources
+- [x] Container build, CI, HTTPS deployment configuration and versioned migrations
 - [ ] Cloud deployment (AWS / GCP / Azure)
 - [ ] Monitoring and alerting
 

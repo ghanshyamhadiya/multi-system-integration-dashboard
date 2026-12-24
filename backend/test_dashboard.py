@@ -316,3 +316,13 @@ class DashboardTest(unittest.TestCase):
                                    user={"username": "staff"}, db=db)
             self.assertEqual(result.exception.status_code, 403)
             self.assertTrue(db.get(models.Account, "owner").enabled)
+
+    def test_probes_and_security_headers(self):
+        self.client.cookies.clear()
+        self.assertEqual(self.client.get("/health/live").json(), {"status": "ok"})
+        response = self.client.get("/health/ready")
+        self.assertEqual(response.json(), {"status": "ready"})
+        self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        with patch("migrate.VERSIONS", ()):
+            self.assertEqual(self.client.get("/health/ready").status_code, 503)

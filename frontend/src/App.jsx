@@ -3,6 +3,7 @@ import { api } from './api'
 import { Admin, Login } from './Access'
 import Directory from './Directory.jsx'
 import Icon from './Icon'
+import { Brand } from './Brand'
 
 
 const empty = []
@@ -139,13 +140,13 @@ function Dashboard({ user, leave }) {
 
   return <>
     <nav><div className="wrap">
-      <span className="brand"><Icon name="layers" size={27} />Integration Hub</span>
+      <Brand />
       <span className={'status ' + (offline || stale || !snapshot ? 'muted' : '')}>{status}</span>
-      <button className="profile" onClick={() => setSection('profile')}><Icon name="All" />Account</button>
+      <button aria-label="Account" className="profile" onClick={() => setSection('profile')}><span>{user.username.slice(0, 2).toUpperCase()}</span><b>{user.username}</b><Icon name="down" size={14} /></button>
     </div></nav>
     <main className="wrap">
       <header>
-        <div><h1>User directory</h1>
+        <div><h1>User directory<span aria-hidden="true">.</span></h1>
           <div className="stamp"><Icon name="clock" size={15} />
             {snapshot?.last_sync ? 'Last sync · ' + date(snapshot.last_sync) :
               snapshot ? 'No successful sync recorded' : 'Last sync unavailable'}

@@ -1,3 +1,4 @@
+import os
 import hashlib
 import secrets
 import time
@@ -113,7 +114,7 @@ def login(body: Credentials, request: Request, response: Response, db=Depends(ge
     record(db, name, "login")
     result = public(user)
     db.commit()
-    secure = request.url.scheme == "https" or request.url.hostname not in ("localhost", "127.0.0.1")
+    secure = os.getenv("APP_ENV") == "production" or request.url.scheme == "https" or request.url.hostname not in ("localhost", "127.0.0.1")
     response.set_cookie(COOKIE, token, max_age=TTL, httponly=True, secure=secure, samesite="strict")
     return result
 

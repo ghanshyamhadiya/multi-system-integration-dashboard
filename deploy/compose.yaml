@@ -1,0 +1,50 @@
+name: integration-hub-production
+services:
+  hub:
+    image: ${HUB_IMAGE:?Set HUB_IMAGE to the tested image digest}
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      PUBLIC_ORIGIN: https://${HUB_DOMAIN:?Set HUB_DOMAIN}
+      FORWARDED_ALLOW_IPS: "172.29.87.2"
+      UPSTREAM_USERS_URL: ${UPSTREAM_USERS_URL:-https://jsonplaceholder.typicode.com/users}
+    volumes:
+      - data:/data
+    networks: [private]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 90s
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    networks:
+      private:
+        ipv4_address: 172.29.87.2
+    environment:
+      HUB_DOMAIN: ${HUB_DOMAIN:?Set HUB_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - config:/config
+    depends_on:
+      hub:
+        condition: service_healthy
+networks:
+  private:
+    ipam:
+      config:
+        - subnet: 172.29.87.0/24
+volumes:
+  data:
+  certificates:
+  config:

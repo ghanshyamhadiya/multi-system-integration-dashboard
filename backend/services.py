@@ -1,3 +1,4 @@
+import os
 import csv
 import re
 import time
@@ -15,7 +16,9 @@ from logger import get_logger
 
 logger = get_logger("integration_service")
 
-API_URL = "https://jsonplaceholder.typicode.com/users"
+API_URL = os.getenv("UPSTREAM_USERS_URL", "https://jsonplaceholder.typicode.com/users")
+if not API_URL.startswith("https://"):
+    raise RuntimeError("UPSTREAM_USERS_URL must use HTTPS")
 
 
 def fetch_api_data_with_retry(max_retries=3, *, raw=False):
